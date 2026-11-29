@@ -296,6 +296,21 @@ if ($group !== null && $group->head->id !== '') {
     if (is_array($headItem) && str_starts_with((string) $group->id, 'parts::')) {
         $headItem = tmdb_remember_item_runtime((string) ($headItem['id'] ?? ''), $headItem, is_array($meta) ? $meta : null);
     }
+    if (
+        is_array($headItem)
+        && $group->kind === 'show'
+        && !str_starts_with((string) $group->id, 'parts::')
+        && $group->head->genres !== []
+    ) {
+        $promoted = library_promote_sole_genre($headItem);
+        if (library_primary_genre($promoted) !== library_primary_genre($headItem)) {
+            $headId = (string) ($headItem['id'] ?? '');
+            $saved = $headId !== '' ? cache_update_item($headId, static function (array $row): array {
+                return library_promote_sole_genre($row);
+            }) : null;
+            $group->head->primaryGenre = library_primary_genre(is_array($saved) ? $saved : $promoted);
+        }
+    }
 }
 
 if ($isFolder && $folder !== null) {
