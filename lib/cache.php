@@ -635,7 +635,7 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
         $item['poster_path'] = null;
         $item = library_set_auto_title($item, (string) ($item['title'] ?? 'Untitled'));
         $item['genres'] = [];
-        $item = library_forget_primary_genre($item);
+        $item = library_reset_primary_genre($item);
         unset(
             $item['vote_average'],
             $item['vote_count'],
@@ -666,7 +666,7 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
         unset($item['year_source']);
     }
     $item['genres'] = cache_string_list($meta['genres'] ?? []);
-    $item = library_forget_primary_genre($item);
+    $item = library_reset_primary_genre($item);
     $item['overview'] = trim((string) ($meta['overview'] ?? ''));
     if (function_exists('tmdb_has_rating') && tmdb_has_rating($meta)) {
         $item = tmdb_copy_rating($item, $meta);
@@ -783,6 +783,54 @@ function library_forget_primary_genre(array $item): array
 {
     unset($item['primary_genre']);
     return $item;
+}
+
+/**
+ * List spelling of the file's only genre, or '' when there is not exactly one.
+ * Case variants of one name count once. A name longer than 48 characters cannot be primary.
+ */
+function library_sole_genre(array $item): string
+{
+    $sole = '';
+    foreach (cache_string_list($item['genres'] ?? []) as $genre) {
+        $name = trim($genre);
+        if ($name === '') {
+            continue;
+        }
+        if ($sole === '') {
+            $sole = $name;
+            continue;
+        }
+        if (strcasecmp($sole, $name) !== 0) {
+            return '';
+        }
+    }
+    if ($sole === '' || strlen($sole) > 48) {
+        return '';
+    }
+    foreach (cache_string_list($item['genres'] ?? []) as $genre) {
+        if (strcasecmp($genre, $sole) === 0) {
+            return $genre;
+        }
+    }
+    return '';
+}
+
+/** @param array<string, mixed> $item */
+function library_promote_sole_genre(array $item): array
+{
+    $sole = library_sole_genre($item);
+    if ($sole === '' || strcasecmp(library_primary_genre($item), $sole) === 0) {
+        return $item;
+    }
+    $item['primary_genre'] = $sole;
+    return $item;
+}
+
+/** Forget a previous primary, then keep the new list's only genre as primary. */
+function library_reset_primary_genre(array $item): array
+{
+    return library_promote_sole_genre(library_forget_primary_genre($item));
 }
 
 /** @return array{year: ?int, error: string} */
@@ -993,7 +1041,7 @@ function library_clear_match(array $item): array
         $item['lookup_candidates']
     );
     $item['genres'] = [];
-    $item = library_forget_primary_genre($item);
+    $item = library_reset_primary_genre($item);
     unset($item['media_type']);
     $item['year'] = library_filename_year($item);
     $item['year_source'] = 'file';

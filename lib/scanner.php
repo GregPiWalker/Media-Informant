@@ -1292,7 +1292,9 @@ function scan_part_apply_bundle(array $item, array $bundle): array
     $item['status'] = 'matched';
     $item['poster_path'] = $bundle['poster_path'] ?? null;
     $item['genres'] = function_exists('cache_string_list') ? cache_string_list($bundle['genres'] ?? []) : ($bundle['genres'] ?? []);
-    if (function_exists('library_forget_primary_genre')) {
+    if (function_exists('library_reset_primary_genre')) {
+        $item = library_reset_primary_genre($item);
+    } elseif (function_exists('library_forget_primary_genre')) {
         $item = library_forget_primary_genre($item);
     }
     $item['overview'] = (string) ($bundle['overview'] ?? '');
@@ -1423,7 +1425,9 @@ function scan_tv_apply_show(array &$job, array $item, array $cached): array
         $item['year'] = (int) $cached['year'];
     }
     $item['genres'] = cache_string_list($cached['genres'] ?? []);
-    if (function_exists('library_forget_primary_genre')) {
+    if (function_exists('library_reset_primary_genre')) {
+        $item = library_reset_primary_genre($item);
+    } elseif (function_exists('library_forget_primary_genre')) {
         $item = library_forget_primary_genre($item);
     }
     $item['media_type'] = 'tv';
@@ -2545,7 +2549,9 @@ function scan_job_process_file(array &$job, array $file, array $oldByPath, array
                 $item['year'] = (int) $meta['year'];
             }
             $item['genres'] = cache_string_list($meta['genres'] ?? $source['genres'] ?? []);
-            if (function_exists('library_forget_primary_genre')) {
+            if (function_exists('library_reset_primary_genre')) {
+                $item = library_reset_primary_genre($item);
+            } elseif (function_exists('library_forget_primary_genre')) {
                 $item = library_forget_primary_genre($item);
             }
             $fromMeta = trim((string) ($meta['overview'] ?? ''));
@@ -2896,7 +2902,9 @@ function scan_job_process_file(array &$job, array $file, array $oldByPath, array
                     $item['year'] = (int) $meta['year'];
                 }
                 $item['genres'] = cache_string_list($meta['genres'] ?? []);
-                if (function_exists('library_forget_primary_genre')) {
+                if (function_exists('library_reset_primary_genre')) {
+                    $item = library_reset_primary_genre($item);
+                } elseif (function_exists('library_forget_primary_genre')) {
                     $item = library_forget_primary_genre($item);
                 }
                 $item['overview'] = trim((string) ($meta['overview'] ?? ''));
@@ -3561,7 +3569,9 @@ function library_sync_video_catalog(): array
                     $item['year'] = (int) $source['year'];
                 }
                 $item['genres'] = cache_string_list((is_array($meta) ? ($meta['genres'] ?? null) : null) ?: ($source['genres'] ?? []));
-                if (function_exists('library_forget_primary_genre')) {
+                if (function_exists('library_reset_primary_genre')) {
+                    $item = library_reset_primary_genre($item);
+                } elseif (function_exists('library_forget_primary_genre')) {
                     $item = library_forget_primary_genre($item);
                 }
                 if (is_array($meta)) {

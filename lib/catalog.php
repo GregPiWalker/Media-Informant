@@ -833,6 +833,11 @@ final class CatalogGroup
     ) {
     }
 
+    /** @var list<array{id: string, label: string, parts: list<CatalogRecord>}>|null */
+    private ?array $episodeClustersCache = null;
+
+    private ?string $searchCache = null;
+
     public function isSeries(): bool
     {
         return $this->head->grouped || $this->kind === 'show';
@@ -854,7 +859,11 @@ final class CatalogGroup
     /** @return list<array{id: string, label: string, parts: list<CatalogRecord>}> */
     public function episodeClusters(): array
     {
+        if ($this->episodeClustersCache !== null) {
+            return $this->episodeClustersCache;
+        }
         if (!$this->isSeries()) {
+            $this->episodeClustersCache = [];
             return [];
         }
         $buckets = [];
@@ -893,6 +902,7 @@ final class CatalogGroup
             $eb = $rb->listEpisodeNumber() ?? 100000;
             return [$sa, $ea, lower($a['label']), $ra->id] <=> [$sb, $eb, lower($b['label']), $rb->id];
         });
+        $this->episodeClustersCache = $out;
         return $out;
     }
 
@@ -956,11 +966,15 @@ final class CatalogGroup
 
     public function search(): string
     {
+        if ($this->searchCache !== null) {
+            return $this->searchCache;
+        }
         $parts = [];
         foreach ($this->members as $member) {
             $parts[] = $member->search;
         }
-        return implode(' ', $parts);
+        $this->searchCache = implode(' ', $parts);
+        return $this->searchCache;
     }
 
     /** @return list<string> */

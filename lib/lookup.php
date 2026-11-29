@@ -321,7 +321,9 @@ function lookup_apply_metadata(array $item, VideoMetadata $meta, string $matchSo
         unset($item['original_year']);
     }
     $item['genres'] = function_exists('cache_string_list') ? cache_string_list($meta->genres) : $meta->genres;
-    if (function_exists('library_forget_primary_genre')) {
+    if (function_exists('library_reset_primary_genre')) {
+        $item = library_reset_primary_genre($item);
+    } elseif (function_exists('library_forget_primary_genre')) {
         $item = library_forget_primary_genre($item);
     }
     $item['overview'] = trim($meta->description);
@@ -365,7 +367,9 @@ function lookup_copy_rifftrax_item(array $item, array $source): array
     $item['detail_url'] = (string) ($source['detail_url'] ?? '');
     $item['poster_path'] = $source['poster_path'] ?? null;
     $item['genres'] = function_exists('cache_string_list') ? cache_string_list($source['genres'] ?? []) : ($source['genres'] ?? []);
-    if (function_exists('library_forget_primary_genre')) {
+    if (function_exists('library_reset_primary_genre')) {
+        $item = library_reset_primary_genre($item);
+    } elseif (function_exists('library_forget_primary_genre')) {
         $item = library_forget_primary_genre($item);
     }
     $item['overview'] = trim((string) ($source['overview'] ?? ''));

@@ -783,7 +783,8 @@
       if (!isFinite(y) || y < 1) return;
       function apply() {
         var max = Math.max(0, (document.documentElement.scrollHeight || 0) - window.innerHeight);
-        window.scrollTo(0, Math.min(y, max));
+        var top = Math.min(y, max);
+        if (Math.abs((window.scrollY || window.pageYOffset || 0) - top) > 1) window.scrollTo(0, top);
       }
       apply();
       requestAnimationFrame(apply);
@@ -792,8 +793,8 @@
       var timer = window.setInterval(function () {
         apply();
         n += 1;
-        if (n >= 10) window.clearInterval(timer);
-      }, 100);
+        if (n >= 3) window.clearInterval(timer);
+      }, 200);
     }
 
     // Groups render closed. Remember the open ones when a list row is opened,
@@ -855,9 +856,25 @@
       var ids;
       try { ids = JSON.parse(raw); } catch (e) { return; }
       if (!ids || !ids.length) return;
-      for (var i = 0; i < ids.length; i += 1) {
-        if (typeof ids[i] === 'string' && ids[i] !== '') setExpanded(ids[i], true);
+      var want = {};
+      var pending = [];
+      var i;
+      for (i = 0; i < ids.length; i += 1) {
+        if (typeof ids[i] === 'string' && ids[i] !== '') pending.push(ids[i]);
       }
+      for (i = 0; i < pending.length; i += 1) {
+        var openId = pending[i];
+        if (!openId || want[openId]) continue;
+        want[openId] = true;
+        var openHead = groupHeads[openId];
+        if (!openHead) continue;
+        var openParent = openHead.getAttribute('data-parent');
+        if (openParent) pending.push(openParent);
+      }
+      eachGroupPreorder(function (row) {
+        var gid = row.getAttribute('data-group');
+        if (gid && want[gid]) setExpanded(gid, true);
+      });
     }
 
     window.addEventListener('scroll', function () {
@@ -960,6 +977,8 @@
         box.checked = cols.indexOf(box.getAttribute('data-col-id')) !== -1;
       });
       catalogSave();
+      listLayoutLocked = false;
+      scheduleSections();
     }
 
     function sortValue(node, col) {
@@ -998,6 +1017,7 @@
         roots.forEach(appendNode);
       }
       applyPosterSort();
+      scheduleSections();
     }
 
     function applyPosterSort() {
@@ -1062,33 +1082,54 @@
     var groupRows = [];
     var expandBtns = {};
     var topCards = [];
+    var stashTemplates = {};
+    var groupHeads = {};
     var allowKey = null;
     var kindSet = null;
     var catSet = null;
     var watchSet = null;
     var noKids = [];
 
+    function indexNode(el) {
+      var groupId = el.getAttribute('data-group');
+      if (groupId) {
+        groupRows.push(el);
+        groupHeads[groupId] = el;
+      }
+      var parentId = el.getAttribute('data-parent');
+      if (parentId) {
+        if (!childRows[parentId]) childRows[parentId] = [];
+        childRows[parentId].push(el);
+      }
+      var expandId = el.getAttribute('data-expand');
+      if (expandId && !expandBtns[expandId]) expandBtns[expandId] = el;
+      if (el.hasAttribute('data-card') && !parentId) topCards.push(el);
+      if (el.hasAttribute('data-search')) {
+        el._searchHay = (el.getAttribute('data-search') || '').toLowerCase();
+      }
+    }
+
     function indexCatalog() {
       childRows = {};
       groupRows = [];
       expandBtns = {};
       topCards = [];
+      stashTemplates = {};
+      groupHeads = {};
       var nodes = catalog.querySelectorAll('[data-group], [data-parent], [data-card], [data-expand]');
-      for (var i = 0; i < nodes.length; i += 1) {
-        var el = nodes[i];
-        var groupId = el.getAttribute('data-group');
-        if (groupId) groupRows.push(el);
-        var parentId = el.getAttribute('data-parent');
-        if (parentId) {
-          if (!childRows[parentId]) childRows[parentId] = [];
-          childRows[parentId].push(el);
-        }
-        var expandId = el.getAttribute('data-expand');
-        if (expandId && !expandBtns[expandId]) expandBtns[expandId] = el;
-        if (el.hasAttribute('data-card') && !parentId) topCards.push(el);
-        if (el.hasAttribute('data-search')) {
-          el._searchHay = (el.getAttribute('data-search') || '').toLowerCase();
-        }
+      var i;
+      for (i = 0; i < nodes.length; i += 1) {
+        if (nodes[i].closest && nodes[i].closest('template')) continue;
+        indexNode(nodes[i]);
+      }
+      var stashes = catalog.querySelectorAll('template[data-stash]');
+      for (i = 0; i < stashes.length; i += 1) {
+        var stashId = stashes[i].getAttribute('data-stash') || '';
+        if (stashId) stashTemplates[stashId] = stashes[i];
+        if (!stashes[i].content) continue;
+        var inner = stashes[i].content.querySelectorAll('[data-group], [data-parent], [data-card], [data-expand]');
+        var n;
+        for (n = 0; n < inner.length; n += 1) indexNode(inner[n]);
       }
     }
 
@@ -1167,7 +1208,7 @@
     }
 
     function watchAllowed(el) {
-      if (!watchSet) return true;
+      if (!watchSet || (watchSet.yes && watchSet.no)) return true;
       var state = watchStateOf(el);
       if (state === 'mixed') return !!(watchSet.yes || watchSet.no);
       if (state === 'yes') return !!watchSet.yes;
@@ -1209,24 +1250,102 @@
       return !!(btn && btn.getAttribute('aria-expanded') === 'true');
     }
 
+    function stashBody(id) {
+      var template = stashTemplates[id];
+      if (!template || !template.content) return null;
+      return template.content.querySelector('tbody');
+    }
+
+    function kidsParked(id) {
+      var kids = kidsOf(id);
+      if (!kids.length) return true;
+      var tbody = stashBody(id);
+      return !!(tbody && kids[0].parentNode === tbody);
+    }
+
+    function attachKids(id) {
+      var head = groupHeads[id];
+      var body = catalog.querySelector('[data-list-body]');
+      if (!head || !body || head.parentNode !== body) return;
+      var kids = kidsOf(id);
+      var after = head;
+      var i;
+      for (i = 0; i < kids.length; i += 1) {
+        var row = kids[i];
+        if (row.parentNode !== body || row.previousSibling !== after) {
+          body.insertBefore(row, after.nextSibling);
+        }
+        after = row;
+      }
+    }
+
+    function detachKids(id) {
+      var tbody = stashBody(id);
+      if (!tbody) return;
+      var kids = kidsOf(id);
+      var i;
+      for (i = 0; i < kids.length; i += 1) {
+        var row = kids[i];
+        var nested = row.getAttribute('data-group');
+        if (nested) detachKids(nested);
+        if (row.parentNode !== tbody) tbody.appendChild(row);
+      }
+    }
+
     function setExpanded(id, open) {
       var btn = expandBtns[id];
-      if (btn) {
-        var next = open ? 'true' : 'false';
-        if (btn.getAttribute('aria-expanded') !== next) btn.setAttribute('aria-expanded', next);
-      }
-      var query = searchQuery();
       var kids = kidsOf(id);
-      for (var i = 0; i < kids.length; i += 1) {
-        var row = kids[i];
-        if (!open) {
-          setRowHidden(row, true);
-          var nested = row.getAttribute('data-group');
+      var i;
+      var row;
+      var nested;
+      if (!open) {
+        if ((!btn || btn.getAttribute('aria-expanded') !== 'true') && kidsParked(id)) return;
+        if (btn && btn.getAttribute('aria-expanded') !== 'false') btn.setAttribute('aria-expanded', 'false');
+        for (i = 0; i < kids.length; i += 1) {
+          row = kids[i];
+          nested = row.getAttribute('data-group');
           if (nested) setExpanded(nested, false);
-          continue;
+          setRowHidden(row, true);
         }
+        detachKids(id);
+        scheduleSections();
+        return;
+      }
+      if (btn && btn.getAttribute('aria-expanded') !== 'true') btn.setAttribute('aria-expanded', 'true');
+      attachKids(id);
+      var query = searchQuery();
+      for (i = 0; i < kids.length; i += 1) {
+        row = kids[i];
         setRowHidden(row, !(searchHit(row, query) && rowAllowed(row)));
       }
+      scheduleSections();
+    }
+
+    function eachGroupPreorder(fn) {
+      var byParent = {};
+      var roots = [];
+      var i;
+      var head;
+      var parentId;
+      for (i = 0; i < groupRows.length; i += 1) {
+        head = groupRows[i];
+        parentId = head.getAttribute('data-parent');
+        if (parentId) {
+          if (!byParent[parentId]) byParent[parentId] = [];
+          byParent[parentId].push(head);
+        } else {
+          roots.push(head);
+        }
+      }
+      function walk(node) {
+        fn(node);
+        var gid = node.getAttribute('data-group');
+        var nested = gid ? byParent[gid] : null;
+        if (!nested) return;
+        var k;
+        for (k = 0; k < nested.length; k += 1) walk(nested[k]);
+      }
+      for (i = 0; i < roots.length; i += 1) walk(roots[i]);
     }
 
     var searchCommitted = '';
@@ -1237,17 +1356,18 @@
       var view = catalog.getAttribute('data-view') || 'poster';
       ensureAllow();
 
-      for (var g = 0; g < groupRows.length; g += 1) {
-        var head = groupRows[g];
+      eachGroupPreorder(function (head) {
         var id = head.getAttribute('data-group');
-        if (!id) continue;
+        if (!id) return;
         var kids = kidsOf(id);
-        var headHit = searchHit(head, query);
+        var headHit = !query || searchHit(head, query);
         var kidHit = false;
-        for (var k = 0; k < kids.length; k += 1) {
-          if (searchHit(kids[k], query)) {
-            kidHit = true;
-            break;
+        if (query) {
+          for (var k = 0; k < kids.length; k += 1) {
+            if (searchHit(kids[k], query)) {
+              kidHit = true;
+              break;
+            }
           }
         }
         var show = rowAllowed(head) && (headHit || kidHit);
@@ -1264,7 +1384,7 @@
         } else {
           setExpanded(id, groupIsOpen(head));
         }
-      }
+      });
 
       for (var c = 0; c < topCards.length; c += 1) {
         var card = topCards[c];
@@ -1292,7 +1412,7 @@
         }
       }
       syncPosterBuckets();
-      refreshSections();
+      scheduleSections();
       var empty = document.querySelector('[data-search-empty]');
       if (empty) {
         var watchParts = (catalog.getAttribute('data-watched') || 'yes no').trim().split(/\s+/);
@@ -1829,6 +1949,9 @@
     var sectionStarts = [];
     var sectionCursor = -1;
     var sectionHold = false;
+    var sectionRefresh = 0;
+    var listLayoutLocked = false;
+    var listLayoutWidth = 0;
     var quickLast = null;
 
     function sectionHeaderOffset() {
@@ -1908,30 +2031,77 @@
     }
 
     function genreSectionStarts() {
-      var cards = catalog.querySelectorAll('[data-genre-card]');
-      var page = Math.max(280, Math.round((window.innerHeight || 640) * 0.88));
+      var grid = catalog.querySelector('[data-genre-index]');
+      if (!grid) return [];
+      var nodes = grid.querySelectorAll('[data-genre-card]');
+      var cards = [];
+      var i;
+      for (i = 0; i < nodes.length; i += 1) {
+        if (!nodes[i].hidden) cards.push(nodes[i]);
+      }
+      if (!cards.length) return [];
+      var sample = cards[0].getBoundingClientRect();
+      if (sample.height < 1 || sample.width < 1) return [];
+      var styles = window.getComputedStyle(grid);
+      var gap = parseFloat(styles.rowGap || styles.gap || '0');
+      if (!isFinite(gap)) gap = 0;
+      var rowH = sample.height + gap;
+      var cols = Math.max(1, Math.round((grid.clientWidth + gap) / (sample.width + gap)));
+      var page = Math.max(rowH, Math.round((window.innerHeight || 640) * 0.88));
+      var step = Math.max(cols, Math.floor(page / rowH) * cols);
+      var origin = sample.top + (window.scrollY || window.pageYOffset || 0);
       var header = sectionHeaderOffset();
       var starts = [];
-      var nextEdge = -1;
-      var i;
-      for (i = 0; i < cards.length; i += 1) {
-        var card = cards[i];
-        if (card.hidden) continue;
-        var top = docTop(card);
-        if (!starts.length || top >= nextEdge - 1) {
-          starts.push(Math.max(0, top - header));
-          nextEdge = top + page;
-        }
+      var n;
+      for (n = 0; n < cards.length; n += step) {
+        var row = Math.floor(n / cols);
+        starts.push(Math.max(0, origin + (row * rowH) - header));
       }
       return starts;
     }
 
+    function lockListColumns() {
+      var table = catalog.querySelector('.catalog-table');
+      if (!table) return false;
+      var ths = table.querySelectorAll('thead th');
+      if (!ths.length) return false;
+      table.style.tableLayout = 'auto';
+      table.style.width = '';
+      var i;
+      for (i = 0; i < ths.length; i += 1) ths[i].style.width = '';
+      var widths = [];
+      var total = 0;
+      for (i = 0; i < ths.length; i += 1) {
+        var w = ths[i].getBoundingClientRect().width;
+        var px = w > 0 ? Math.ceil(w) : 0;
+        widths.push(px);
+        total += px;
+      }
+      if (total < 1) return false;
+      for (i = 0; i < ths.length; i += 1) {
+        if (widths[i] > 0) ths[i].style.width = widths[i] + 'px';
+      }
+      table.style.tableLayout = 'fixed';
+      table.style.width = total + 'px';
+      listLayoutWidth = window.innerWidth || listLayoutWidth;
+      return true;
+    }
+
     function refreshSections() {
+      if (!listLayoutLocked && lockListColumns()) listLayoutLocked = true;
       var view = catalog.getAttribute('data-view') || '';
       sectionStarts = view === 'genre' ? genreSectionStarts() : letterSectionStarts();
       if (!sectionHold) sectionCursor = -1;
       placeSectionNav();
       paintSectionNav();
+    }
+
+    function scheduleSections() {
+      if (sectionRefresh) return;
+      sectionRefresh = window.requestAnimationFrame(function () {
+        sectionRefresh = 0;
+        refreshSections();
+      });
     }
 
     function currentSectionIndex() {
@@ -2027,6 +2197,8 @@
         if (sectionResize) return;
         sectionResize = window.requestAnimationFrame(function () {
           sectionResize = 0;
+          var width = window.innerWidth || 0;
+          if (listLayoutWidth && Math.abs(width - listLayoutWidth) >= 80) listLayoutLocked = false;
           refreshSections();
         });
       });
@@ -2310,6 +2482,7 @@
     bindSectionNav();
     indexCatalog();
     applySearch();
+    if (lockListColumns()) listLayoutLocked = true;
     catalogRestoreOpen();
     catalogRestoreScroll();
   }

@@ -125,6 +125,24 @@ function catalog_poster_badge(CatalogGroup $group, array $facts): string
 }
 
 /**
+ * Nested list rows stay out of the table until that group is opened.
+ */
+function catalog_list_stash(string $id, string $html): void
+{
+    static $chunks = [];
+    if ($id === '' && $html === '') {
+        $out = implode('', $chunks);
+        $chunks = [];
+        echo $out;
+        return;
+    }
+    if ($id === '' || trim($html) === '') {
+        return;
+    }
+    $chunks[] = '<template data-stash="' . h($id) . '"><table><tbody>' . $html . '</tbody></table></template>';
+}
+
+/**
  * Parent row for movies that share a folder under a video root.
  * Children are indented like episodes under a season.
  *
@@ -192,7 +210,9 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
       <td data-col="status"><?= h($head->cells['status']) ?></td>
       <td data-col="genres"><?= h($head->cells['genres']) ?></td>
     </tr>
-        <?php foreach ($partMembers as $record):
+        <?php
+        ob_start();
+        foreach ($partMembers as $record):
             $partName = $record->partLabel !== '' ? $record->partLabel : $record->title;
             ?>
     <tr class="catalog-part" hidden data-nest="2" data-card data-parent="<?= h($group->id) ?>" data-kind="<?= h($record->kind) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
@@ -208,6 +228,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
       <td data-col="genres"><?= h($record->cells['genres']) ?></td>
     </tr>
         <?php endforeach;
+        catalog_list_stash($group->id, (string) ob_get_clean());
         return;
     }
     ?>
@@ -419,9 +440,11 @@ $posterChoices = [
             foreach ($listEntries as $entry):
                 if (($entry['type'] ?? '') === 'folder') {
                     catalog_render_list_folder($entry);
+                    ob_start();
                     foreach ($entry['groups'] as $folderGroup) {
                         catalog_render_list_folder_child($folderGroup, (string) $entry['id']);
                     }
+                    catalog_list_stash((string) $entry['id'], (string) ob_get_clean());
                     continue;
                 }
                 $group = $entry['group'];
@@ -455,7 +478,9 @@ $posterChoices = [
               <td data-col="status"><?= h($head->cells['status']) ?></td>
               <td data-col="genres"><?= h($head->cells['genres']) ?></td>
             </tr>
-            <?php foreach ($partMembers as $record):
+            <?php
+            ob_start();
+            foreach ($partMembers as $record):
                 $partName = $record->partLabel !== '' ? $record->partLabel : $record->title;
                 ?>
             <tr class="catalog-part" hidden data-nest="1" data-card data-parent="<?= h($group->id) ?>" data-kind="<?= h($record->kind) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
@@ -470,7 +495,9 @@ $posterChoices = [
               <td data-col="status"><?= h($record->cells['status']) ?></td>
               <td data-col="genres"><?= h($record->cells['genres']) ?></td>
             </tr>
-            <?php endforeach; ?>
+            <?php endforeach;
+            catalog_list_stash($group->id, (string) ob_get_clean());
+            ?>
             <?php elseif ($series): ?>
             <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
               <td data-col="poster"><?= catalog_thumb_button($head, 'sm', $head->seriesTitle, ((int) $epCount) . ' ' . ($epCount === 1 ? 'episode' : 'episodes')) ?></td>
@@ -489,7 +516,9 @@ $posterChoices = [
               <td data-col="status"><?= h($head->cells['status']) ?></td>
               <td data-col="genres"><?= h($head->cells['genres']) ?></td>
             </tr>
-            <?php foreach ($group->seasonGroups() as $seasonGroup):
+            <?php
+            ob_start();
+            foreach ($group->seasonGroups() as $seasonGroup):
                 $seasonClusters = $seasonGroup['clusters'];
                 $seasonCount = count($seasonClusters);
                 $seasonSearch = [];
@@ -516,8 +545,11 @@ $posterChoices = [
               <td data-col="status"></td>
               <td data-col="genres"></td>
             </tr>
-            <?php endif; ?>
-            <?php foreach ($seasonClusters as $cluster):
+            <?php endif;
+            if (!$directFolders) {
+                ob_start();
+            }
+            foreach ($seasonClusters as $cluster):
                 $parts = $cluster['parts'];
                 $first = $parts[0];
                 $multi = count($parts) > 1;
@@ -567,7 +599,9 @@ $posterChoices = [
               <td data-col="status"><?= h($first->cells['status']) ?></td>
               <td data-col="genres"><?= h($first->cells['genres']) ?></td>
             </tr>
-            <?php foreach ($parts as $record):
+            <?php
+            ob_start();
+            foreach ($parts as $record):
                 $partName = $record->partLabel !== '' ? $record->partLabel : $record->episodeLabel;
                 ?>
             <tr class="catalog-part" hidden data-nest="<?= (int) $partNest ?>" data-card data-parent="<?= h($cluster['id']) ?>" data-kind="<?= h($record->kind) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
@@ -582,7 +616,9 @@ $posterChoices = [
               <td data-col="status"><?= h($record->cells['status']) ?></td>
               <td data-col="genres"><?= h($record->cells['genres']) ?></td>
             </tr>
-            <?php endforeach; ?>
+            <?php endforeach;
+            catalog_list_stash((string) $cluster['id'], (string) ob_get_clean());
+            ?>
             <?php else:
                 $rowNest = $directFolders ? 1 : 2;
                 ?>
@@ -604,8 +640,13 @@ $posterChoices = [
               <td data-col="genres"><?= h($first->cells['genres']) ?></td>
             </tr>
             <?php endif; ?>
-            <?php endforeach; ?>
-            <?php endforeach; ?>
+            <?php endforeach;
+            if (!$directFolders) {
+                catalog_list_stash((string) $seasonGroup['id'], (string) ob_get_clean());
+            }
+            endforeach;
+            catalog_list_stash($group->id, (string) ob_get_clean());
+            ?>
             <?php else: ?>
             <tr data-card data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_sort_attrs($head) ?>>
               <td data-col="poster">
@@ -623,6 +664,7 @@ $posterChoices = [
           </tbody>
         </table>
       </div>
+      <div class="catalog-stashes" hidden><?php catalog_list_stash('', ''); ?></div>
     </section>
     <?php endif; ?>
 

@@ -317,4 +317,14 @@ if ($item !== null && !empty($item['tmdb_id'])) {
     $item = tmdb_remember_item_runtime($id, $item, is_array($meta) ? $meta : null);
 }
 
+if ($item !== null && $id !== '') {
+    $promoted = library_promote_sole_genre($item);
+    if (library_primary_genre($promoted) !== library_primary_genre($item)) {
+        $saved = cache_update_item($id, static function (array $row): array {
+            return library_promote_sole_genre($row);
+        });
+        $item = is_array($saved) ? $saved : $promoted;
+    }
+}
+
 require app_view('detail');

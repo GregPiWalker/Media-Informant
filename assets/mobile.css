@@ -1138,6 +1138,10 @@ button.col-option,
   display: none !important;
 }
 
+.catalog-stashes[hidden] {
+  display: none !important;
+}
+
 .catalog-table tbody tr[hidden] td {
   position: static;
 }
@@ -1421,6 +1425,11 @@ button.col-option,
 
 .card[hidden] {
   display: none !important;
+}
+
+.poster-grid > .card {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 10.5rem;
 }
 
 .card:active {
@@ -2662,6 +2671,8 @@ html[data-theme-pref="dark"] .theme-icon {
   box-shadow: var(--shadow);
   color: inherit;
   text-decoration: none;
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 9rem;
 }
 
 .genre-index-card[hidden] {
