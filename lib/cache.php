@@ -635,6 +635,7 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
         $item['poster_path'] = null;
         $item = library_set_auto_title($item, (string) ($item['title'] ?? 'Untitled'));
         $item['genres'] = [];
+        $item = library_forget_primary_genre($item);
         unset(
             $item['vote_average'],
             $item['vote_count'],
@@ -665,6 +666,7 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
         unset($item['year_source']);
     }
     $item['genres'] = cache_string_list($meta['genres'] ?? []);
+    $item = library_forget_primary_genre($item);
     $item['overview'] = trim((string) ($meta['overview'] ?? ''));
     if (function_exists('tmdb_has_rating') && tmdb_has_rating($meta)) {
         $item = tmdb_copy_rating($item, $meta);
@@ -749,6 +751,38 @@ function library_posted_genres(mixed $raw): array
         $genres[] = $genre;
     }
     return $genres;
+}
+
+function library_primary_genre(array $item): string
+{
+    $raw = trim((string) ($item['primary_genre'] ?? ''));
+    if ($raw === '' || strlen($raw) > 48) {
+        return '';
+    }
+    foreach (cache_string_list($item['genres'] ?? []) as $genre) {
+        if (strcasecmp($genre, $raw) === 0) {
+            return $genre;
+        }
+    }
+    return '';
+}
+
+function library_posted_primary_genre(mixed $raw, array $genres): string
+{
+    if (!is_string($raw)) {
+        return '';
+    }
+    return library_primary_genre([
+        'primary_genre' => $raw,
+        'genres' => $genres,
+    ]);
+}
+
+/** @param array<string, mixed> $item */
+function library_forget_primary_genre(array $item): array
+{
+    unset($item['primary_genre']);
+    return $item;
 }
 
 /** @return array{year: ?int, error: string} */
@@ -959,6 +993,7 @@ function library_clear_match(array $item): array
         $item['lookup_candidates']
     );
     $item['genres'] = [];
+    $item = library_forget_primary_genre($item);
     unset($item['media_type']);
     $item['year'] = library_filename_year($item);
     $item['year_source'] = 'file';

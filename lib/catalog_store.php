@@ -303,6 +303,15 @@ function catalog_hydrate_file(array $row, PDOStatement $candStmt): array
         'tmdb_candidates' => $cands,
         'grok_verified' => (int) ($row['grok_verified'] ?? 0),
     ];
+    if (function_exists('library_primary_genre')) {
+        $primaryGenre = library_primary_genre([
+            'genres' => $item['genres'],
+            'primary_genre' => $extras['primary_genre'] ?? '',
+        ]);
+        if ($primaryGenre !== '') {
+            $item['primary_genre'] = $primaryGenre;
+        }
+    }
     if (!empty($extras['hidden'])) {
         $item['hidden'] = true;
     }
@@ -922,6 +931,12 @@ function catalog_store_upsert_item(PDO $pdo, string $catalog, array $item, int $
         'overview' => (string) ($item['overview'] ?? ''),
         'media_type' => (string) ($item['media_type'] ?? ''),
     ];
+    if (function_exists('library_primary_genre')) {
+        $primaryGenre = library_primary_genre($item);
+        if ($primaryGenre !== '') {
+            $extras['primary_genre'] = $primaryGenre;
+        }
+    }
     if (($item['year_source'] ?? '') === 'user') {
         $extras['year_source'] = 'user';
     }

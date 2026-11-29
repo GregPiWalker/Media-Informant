@@ -315,6 +315,7 @@ final class CatalogRecord
         public ?float $rating = null,
         public ?int $addedAt = null,
         public string $blurb = '',
+        public string $primaryGenre = '',
     ) {
     }
 
@@ -510,6 +511,7 @@ final class CatalogRecord
             catalog_item_rating($item),
             catalog_item_added($item),
             catalog_item_blurb($item),
+            library_primary_genre($item),
         );
     }
 
@@ -978,6 +980,20 @@ final class CatalogGroup
             }
         }
         return $out;
+    }
+
+    public function primaryGenre(): string
+    {
+        $name = $this->head->primaryGenre;
+        if ($name === '') {
+            return '';
+        }
+        foreach ($this->genres() as $genre) {
+            if (strcasecmp($genre, $name) === 0) {
+                return $genre;
+            }
+        }
+        return '';
     }
 }
 

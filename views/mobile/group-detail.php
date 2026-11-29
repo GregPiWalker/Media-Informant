@@ -23,6 +23,7 @@ if ($partEpisode && $head->episodeTitle !== '') {
 $year = $found && ($head->cells['year'] ?? '—') !== '—' ? $head->cells['year'] : null;
 $overview = '';
 $genres = $found ? $group->genres() : [];
+$primaryGenre = '';
 $cast = [];
 $poster = $found ? $head->poster : null;
 $sourceAbsent = $found && $head->sourceAbsent;
@@ -106,6 +107,16 @@ if ($found) {
         if (array_key_exists('year', $editDraft)) {
             $draftYear = $editDraft['year'];
             $year = ($draftYear === null || $draftYear === '') ? null : (string) $draftYear;
+        }
+    }
+    $primaryCandidate = $group->primaryGenre();
+    if ($editing && isset($editDraft) && is_array($editDraft) && array_key_exists('primary_genre', $editDraft)) {
+        $primaryCandidate = library_posted_primary_genre((string) $editDraft['primary_genre'], $genres);
+    }
+    foreach ($genres as $genreName) {
+        if (strcasecmp((string) $genreName, $primaryCandidate) === 0) {
+            $primaryGenre = (string) $genreName;
+            break;
         }
     }
     $filmYear = null;
@@ -324,10 +335,20 @@ render_header(['section' => 'video']);
       </section>
       <section class="detail-section">
         <h2>Genres</h2>
+        <p class="hint">Choose one primary genre, or leave none. A new match clears the primary. This choice is saved on every file in the group.</p>
+        <label class="genre-primary-none">
+          <input type="radio" name="primary_genre" value="" data-genre-primary-none<?= $primaryGenre === '' ? ' checked' : '' ?>>
+          No primary genre
+        </label>
         <ul class="genre-edit" data-genre-list>
           <?php foreach ($genres as $genre): ?>
-          <li class="genre-edit-row" data-genre-row>
+          <?php $genreIsPrimary = $primaryGenre !== '' && strcasecmp($genre, $primaryGenre) === 0; ?>
+          <li class="genre-edit-row<?= $genreIsPrimary ? ' is-primary' : '' ?>" data-genre-row>
             <input type="hidden" name="genres[]" value="<?= h($genre) ?>">
+            <label class="genre-primary">
+              <input type="radio" name="primary_genre" value="<?= h($genre) ?>" aria-label="Primary genre <?= h($genre) ?>"<?= $genreIsPrimary ? ' checked' : '' ?>>
+              <span>Primary</span>
+            </label>
             <span class="genre-edit-label"><?= h($genre) ?></span>
             <button type="button" class="btn btn-ghost" data-remove-genre aria-label="Remove <?= h($genre) ?>">Remove</button>
           </li>
@@ -363,7 +384,8 @@ render_header(['section' => 'video']);
       <?php if ($genres !== []): ?>
       <ul class="chip-list">
         <?php foreach ($genres as $genre): ?>
-        <li><?= h($genre) ?></li>
+        <?php $genreIsPrimary = $primaryGenre !== '' && strcasecmp($genre, $primaryGenre) === 0; ?>
+        <li<?= $genreIsPrimary ? ' class="is-primary"' : '' ?>><?= h($genre) ?><?php if ($genreIsPrimary): ?><span class="visually-hidden">, primary genre</span><?php endif; ?></li>
         <?php endforeach; ?>
       </ul>
       <?php else: ?>

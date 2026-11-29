@@ -150,6 +150,17 @@
     hidden.type = 'hidden';
     hidden.name = 'genres[]';
     hidden.value = name;
+    var primary = document.createElement('label');
+    primary.className = 'genre-primary';
+    var radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'primary_genre';
+    radio.value = name;
+    radio.setAttribute('aria-label', 'Primary genre ' + name);
+    var word = document.createElement('span');
+    word.textContent = 'Primary';
+    primary.appendChild(radio);
+    primary.appendChild(word);
     var label = document.createElement('span');
     label.className = 'genre-edit-label';
     label.textContent = name;
@@ -160,9 +171,20 @@
     remove.setAttribute('aria-label', 'Remove ' + name);
     remove.textContent = 'Remove';
     row.appendChild(hidden);
+    row.appendChild(primary);
     row.appendChild(label);
     row.appendChild(remove);
     return row;
+  }
+
+  function syncGenrePrimary() {
+    var list = document.querySelector('[data-genre-list]');
+    if (!list) return;
+    var rows = list.querySelectorAll('[data-genre-row]');
+    for (var i = 0; i < rows.length; i++) {
+      var radio = rows[i].querySelector('input[name="primary_genre"]');
+      rows[i].classList.toggle('is-primary', !!(radio && radio.checked));
+    }
   }
 
   var knownGenres = [];
@@ -380,6 +402,7 @@
       if ((input.value || '').toLowerCase() === name.toLowerCase()) exists = true;
     });
     if (!exists) list.appendChild(genreRow(name));
+    syncGenrePrimary();
     field.value = '';
     hideGenreSuggest();
     field.focus();
@@ -394,7 +417,19 @@
     var remove = event.target.closest('[data-remove-genre]');
     if (!remove) return;
     var row = remove.closest('[data-genre-row]');
-    if (row) row.remove();
+    if (!row) return;
+    var radio = row.querySelector('input[name="primary_genre"]');
+    var wasPrimary = !!(radio && radio.checked);
+    row.remove();
+    if (wasPrimary) {
+      var none = document.querySelector('[data-genre-primary-none]');
+      if (none) none.checked = true;
+    }
+    syncGenrePrimary();
+  });
+
+  document.addEventListener('change', function (event) {
+    if (event.target && event.target.name === 'primary_genre') syncGenrePrimary();
   });
 
   var input = document.querySelector('[data-search-input]');

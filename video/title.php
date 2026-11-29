@@ -196,6 +196,7 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
         $overview = substr($overview, 0, 8000);
     }
     $genres = library_posted_genres($_POST['genres'] ?? []);
+    $primaryGenre = library_posted_primary_genre(isset($_POST['primary_genre']) ? (string) $_POST['primary_genre'] : '', $genres);
     $saveEpisodeTitle = library_item_kind($item) === 'show' && array_key_exists('episode_title', $_POST);
     $postedEpisodeTitle = '';
     if ($saveEpisodeTitle) {
@@ -218,6 +219,7 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
         'title' => $displayTitle,
         'overview' => $overview,
         'genres' => $genres,
+        'primary_genre' => $primaryGenre,
         'year' => $yearParsed['error'] === '' ? $postedYear : trim((string) ($_POST['year'] ?? '')),
         'notes' => $storedNotes ?? '',
     ];
@@ -231,11 +233,16 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
         $error = $posterParsed['error'];
         $editing = true;
     } else {
-    $updated = cache_update_item($id, static function (array $row) use ($displayTitle, $overview, $genres, $postedYear, $applyPoster, $posterPath, $saveEpisodeTitle, $postedEpisodeTitle): array {
+    $updated = cache_update_item($id, static function (array $row) use ($displayTitle, $overview, $genres, $primaryGenre, $postedYear, $applyPoster, $posterPath, $saveEpisodeTitle, $postedEpisodeTitle): array {
         $row['display_title'] = $displayTitle;
         $row['title_source'] = 'user';
         $row['overview'] = $overview;
         $row['genres'] = $genres;
+        if ($primaryGenre === '') {
+            unset($row['primary_genre']);
+        } else {
+            $row['primary_genre'] = $primaryGenre;
+        }
         if ($saveEpisodeTitle) {
             if ($postedEpisodeTitle === '') {
                 $row['episode_title'] = '';
@@ -254,6 +261,11 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
         $item['title_source'] = 'user';
         $item['overview'] = $overview;
         $item['genres'] = $genres;
+        if ($primaryGenre === '') {
+            unset($item['primary_genre']);
+        } else {
+            $item['primary_genre'] = $primaryGenre;
+        }
         $item['year'] = $postedYear;
         $item['year_source'] = 'user';
         if ($saveEpisodeTitle) {
@@ -286,7 +298,7 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
             $item['notes'] = $storedNotes ?? '';
         } else {
             if (function_exists('app_log')) {
-                app_log('title', 'Saved edits for “' . $displayTitle . '”.', ['id' => $id, 'genres' => count($genres), 'notes' => $storedNotes !== null ? 'yes' : 'no']);
+                app_log('title', 'Saved edits for “' . $displayTitle . '”.', ['id' => $id, 'genres' => count($genres), 'primary' => $primaryGenre !== '' ? 'yes' : 'no', 'notes' => $storedNotes !== null ? 'yes' : 'no']);
             }
             header('Location: ' . title_self_url($id, $gkey), true, 303);
             exit;

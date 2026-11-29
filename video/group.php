@@ -165,6 +165,7 @@ if ($group !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string)
         $overview = substr($overview, 0, 8000);
     }
     $genres = library_posted_genres($_POST['genres'] ?? []);
+    $primaryGenre = library_posted_primary_genre(isset($_POST['primary_genre']) ? (string) $_POST['primary_genre'] : '', $genres);
     $yearParsed = library_posted_year($_POST['year'] ?? '');
     $posterOwner = $group->head->id;
     $posterParsed = $yearParsed['error'] === ''
@@ -177,6 +178,7 @@ if ($group !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string)
         'title' => $displayTitle,
         'overview' => $overview,
         'genres' => $genres,
+        'primary_genre' => $primaryGenre,
         'year' => $yearParsed['error'] === '' ? $postedYear : trim((string) ($_POST['year'] ?? '')),
     ];
     if ($yearParsed['error'] !== '') {
@@ -187,7 +189,7 @@ if ($group !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string)
         $editing = true;
     } else {
     $partEpisodeSave = str_starts_with($key, 'parts::');
-    $n = cache_update_items(group_member_ids($group), static function (array $row) use ($displayTitle, $overview, $genres, $partEpisodeSave, $postedYear, $applyPoster, $posterPath): array {
+    $n = cache_update_items(group_member_ids($group), static function (array $row) use ($displayTitle, $overview, $genres, $primaryGenre, $partEpisodeSave, $postedYear, $applyPoster, $posterPath): array {
         if ($partEpisodeSave) {
             $row['episode_title'] = $displayTitle;
         } else {
@@ -197,6 +199,11 @@ if ($group !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string)
         }
         $row['overview'] = $overview;
         $row['genres'] = $genres;
+        if ($primaryGenre === '') {
+            unset($row['primary_genre']);
+        } else {
+            $row['primary_genre'] = $primaryGenre;
+        }
         return library_apply_edit_media($row, $postedYear, $applyPoster, is_string($posterPath) ? $posterPath : null);
     });
     if ($n < 1) {

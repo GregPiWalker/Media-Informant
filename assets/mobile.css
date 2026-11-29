@@ -1786,6 +1786,7 @@ button.col-option,
 
 .genre-edit-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.55rem;
   min-height: 44px;
@@ -1793,6 +1794,41 @@ button.col-option,
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--card-bg);
+}
+
+.genre-edit-row.is-primary {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.genre-primary,
+.genre-primary-none {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 44px;
+  color: var(--dim-fg);
+  font-size: 0.82rem;
+  font-weight: 650;
+}
+
+.genre-primary {
+  flex: 0 0 auto;
+}
+
+.genre-primary-none {
+  margin: 0.15rem 0 0.35rem;
+}
+
+.genre-edit-row.is-primary .genre-primary {
+  color: var(--accent);
+}
+
+.genre-primary input,
+.genre-primary-none input {
+  width: 1.1rem;
+  height: 1.1rem;
+  accent-color: var(--accent);
 }
 
 .genre-edit-label {
@@ -1948,6 +1984,13 @@ button.col-option,
   border: 1px solid var(--border);
   color: var(--card-fg);
   font-size: 0.9rem;
+}
+
+.chip-list li.is-primary {
+  background: var(--accent-bg);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 700;
 }
 
 .file-path {
