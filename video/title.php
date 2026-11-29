@@ -180,6 +180,32 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
     }
 }
 
+if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'set_primary') {
+    $storedGenres = cache_string_list($item['genres'] ?? []);
+    $primaryGenre = library_posted_primary_genre((string) ($_POST['primary_genre'] ?? ''), $storedGenres);
+    if ($primaryGenre === '') {
+        $error = 'That genre is not on this file.';
+    } elseif (strcasecmp(library_primary_genre($item), $primaryGenre) === 0) {
+        header('Location: ' . title_self_url($id, $gkey), true, 303);
+        exit;
+    } else {
+        $updated = cache_update_item($id, static function (array $row) use ($primaryGenre): array {
+            $row['primary_genre'] = $primaryGenre;
+            return $row;
+        });
+        if ($updated === null) {
+            $error = 'Could not save the primary genre. Check that cache/ is writable.';
+        } else {
+            $item = $updated;
+            if (function_exists('app_log')) {
+                app_log('title', 'Set primary genre for “' . (string) ($item['display_title'] ?? $item['title'] ?? $id) . '”.', ['id' => $id, 'primary' => 'yes']);
+            }
+            header('Location: ' . title_self_url($id, $gkey), true, 303);
+            exit;
+        }
+    }
+}
+
 if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'save_data') {
     $displayTitle = trim((string) ($_POST['display_title'] ?? ''));
     if (strlen($displayTitle) > 200) {

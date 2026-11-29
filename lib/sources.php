@@ -137,6 +137,7 @@ function source_command_label(string $action): string
         'hide' => 'Hide',
         'unhide' => 'Unhide',
         'edit', 'save_data' => 'Edit Data',
+        'set_primary' => 'Set as primary genre',
         'match' => 'Match title',
         'change_match' => 'Change match',
         default => 'This command',

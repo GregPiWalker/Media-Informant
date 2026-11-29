@@ -25,6 +25,24 @@ function catalog_source_attr(CatalogRecord $record): string
     return $record->sourceAbsent ? ' data-source-absent="1"' : '';
 }
 
+function catalog_genre_cell(CatalogRecord $record): string
+{
+    if ($record->genres === []) {
+        return h((string) ($record->cells['genres'] ?? '—'));
+    }
+    $primary = $record->primaryGenre;
+    $parts = [];
+    foreach ($record->genres as $genre) {
+        $name = (string) $genre;
+        $text = h($name);
+        if ($primary !== '' && strcasecmp($name, $primary) === 0) {
+            $text = '<span class="genre-primary-name">' . $text . '<span class="visually-hidden">, primary genre</span></span>';
+        }
+        $parts[] = $text;
+    }
+    return implode(', ', $parts);
+}
+
 function catalog_watch_attr(CatalogRecord $record): string
 {
     $flag = $record->watchedAt !== null && $record->watchedAt > 0 ? 'yes' : 'no';
@@ -208,7 +226,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
       </td>
       <td data-col="year"><?= h($head->cells['year']) ?></td>
       <td data-col="status"><?= h($head->cells['status']) ?></td>
-      <td data-col="genres"><?= h($head->cells['genres']) ?></td>
+      <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
     </tr>
         <?php
         ob_start();
@@ -225,7 +243,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
       </td>
       <td data-col="year"><?= h($record->cells['year']) ?></td>
       <td data-col="status"><?= h($record->cells['status']) ?></td>
-      <td data-col="genres"><?= h($record->cells['genres']) ?></td>
+      <td data-col="genres"><?= catalog_genre_cell($record) ?></td>
     </tr>
         <?php endforeach;
         catalog_list_stash($group->id, (string) ob_get_clean());
@@ -244,7 +262,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
       </td>
       <td data-col="year"><?= h($head->cells['year']) ?></td>
       <td data-col="status"><?= h($head->cells['status']) ?></td>
-      <td data-col="genres"><?= h($head->cells['genres']) ?></td>
+      <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
     </tr>
     <?php
 }
@@ -476,7 +494,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($head->cells['year']) ?></td>
               <td data-col="status"><?= h($head->cells['status']) ?></td>
-              <td data-col="genres"><?= h($head->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
             </tr>
             <?php
             ob_start();
@@ -493,7 +511,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($record->cells['year']) ?></td>
               <td data-col="status"><?= h($record->cells['status']) ?></td>
-              <td data-col="genres"><?= h($record->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($record) ?></td>
             </tr>
             <?php endforeach;
             catalog_list_stash($group->id, (string) ob_get_clean());
@@ -514,7 +532,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($head->cells['year']) ?></td>
               <td data-col="status"><?= h($head->cells['status']) ?></td>
-              <td data-col="genres"><?= h($head->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
             </tr>
             <?php
             ob_start();
@@ -597,7 +615,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($first->cells['year']) ?></td>
               <td data-col="status"><?= h($first->cells['status']) ?></td>
-              <td data-col="genres"><?= h($first->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($first) ?></td>
             </tr>
             <?php
             ob_start();
@@ -614,7 +632,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($record->cells['year']) ?></td>
               <td data-col="status"><?= h($record->cells['status']) ?></td>
-              <td data-col="genres"><?= h($record->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($record) ?></td>
             </tr>
             <?php endforeach;
             catalog_list_stash((string) $cluster['id'], (string) ob_get_clean());
@@ -637,7 +655,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($first->cells['year']) ?></td>
               <td data-col="status"><?= h($first->cells['status']) ?></td>
-              <td data-col="genres"><?= h($first->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($first) ?></td>
             </tr>
             <?php endif; ?>
             <?php endforeach;
@@ -657,7 +675,7 @@ $posterChoices = [
               </td>
               <td data-col="year"><?= h($head->cells['year']) ?></td>
               <td data-col="status"><?= h($head->cells['status']) ?></td>
-              <td data-col="genres"><?= h($head->cells['genres']) ?></td>
+              <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
             </tr>
             <?php endif; ?>
             <?php endforeach; ?>

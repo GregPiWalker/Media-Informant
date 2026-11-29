@@ -11,6 +11,7 @@ $display = 'Not found';
 $year = null;
 $overview = '';
 $genres = [];
+$genresStored = false;
 $primaryGenre = '';
 $cast = [];
 $path = '';
@@ -44,6 +45,7 @@ if ($found) {
     $poster = poster_url($itemPoster);
     if (array_key_exists('genres', $item) && is_array($item['genres'])) {
         $genres = cache_string_list($item['genres']);
+        $genresStored = $genres !== [];
     }
     if (array_key_exists('overview', $item) && is_string($item['overview'])) {
         $overview = $item['overview'];
@@ -500,12 +502,38 @@ render_header(['section' => 'video']);
     <section class="detail-section">
       <h2>Genres</h2>
       <?php if ($genres !== []): ?>
-      <ul class="chip-list">
+      <?php
+      $genreCanSet = false;
+      if ($genresStored) {
+          foreach ($genres as $genreName) {
+              if ($primaryGenre === '' || strcasecmp((string) $genreName, $primaryGenre) !== 0) {
+                  $genreCanSet = true;
+                  break;
+              }
+          }
+      }
+      ?>
+      <ul class="chip-list"<?php if ($genreCanSet): ?> data-genre-chips<?php endif; ?>>
         <?php foreach ($genres as $genre): ?>
-        <?php $genreIsPrimary = $primaryGenre !== '' && strcasecmp($genre, $primaryGenre) === 0; ?>
-        <li<?= $genreIsPrimary ? ' class="is-primary"' : '' ?>><?= h($genre) ?><?php if ($genreIsPrimary): ?><span class="visually-hidden">, primary genre</span><?php endif; ?></li>
+        <?php $genreIsPrimary = $primaryGenre !== '' && strcasecmp((string) $genre, $primaryGenre) === 0; ?>
+        <?php if ($genreCanSet && !$genreIsPrimary): ?>
+        <li data-genre-chip="<?= h((string) $genre) ?>" tabindex="0" aria-haspopup="menu" aria-controls="genre-chip-menu"><?= h((string) $genre) ?></li>
+        <?php else: ?>
+        <li<?= $genreIsPrimary ? ' class="is-primary"' : '' ?>><?= h((string) $genre) ?><?php if ($genreIsPrimary): ?><span class="visually-hidden">, primary genre</span><?php endif; ?></li>
+        <?php endif; ?>
         <?php endforeach; ?>
       </ul>
+      <?php if ($genreCanSet): ?>
+      <div class="col-panel" id="genre-chip-menu" data-genre-menu hidden role="menu" aria-label="Genre">
+        <button type="button" class="page-menu-item" role="menuitem" data-genre-set-primary>Set as primary genre</button>
+      </div>
+      <form method="post" action="<?= h(app_href('video/title.php?' . $titleQs)) ?>" data-genre-primary-form hidden>
+        <input type="hidden" name="id" value="<?= h($itemId) ?>">
+        <?php if ($gkey !== ''): ?><input type="hidden" name="gkey" value="<?= h($gkey) ?>"><?php endif; ?>
+        <input type="hidden" name="action" value="set_primary">
+        <input type="hidden" name="primary_genre" value="" data-genre-primary-value>
+      </form>
+      <?php endif; ?>
       <?php else: ?>
       <p class="overview is-empty">No genres.</p>
       <?php endif; ?>
