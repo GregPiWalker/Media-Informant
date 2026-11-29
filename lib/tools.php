@@ -150,6 +150,114 @@ function tools_resolve_dir(string $root, string $rel): ?string
     return $fullN;
 }
 
+function tools_resolve_file(string $root, string $rel): ?string
+{
+    $root = settings_normalize_path($root);
+    if ($root === '' || settings_path_blocked($root) || !is_dir($root)) {
+        return null;
+    }
+    $rel = tools_normalize_rel($rel);
+    if ($rel === null || $rel === '') {
+        return null;
+    }
+    $full = settings_normalize_path($root . '/' . $rel);
+    if (!is_file($full) || !is_readable($full)) {
+        return null;
+    }
+    $rootReal = realpath($root);
+    $fullReal = realpath($full);
+    if ($rootReal === false || $fullReal === false) {
+        return null;
+    }
+    $rootN = settings_normalize_path($rootReal);
+    $fullN = settings_normalize_path($fullReal);
+    if ($fullN !== $rootN && !str_starts_with($fullN, $rootN . '/')) {
+        return null;
+    }
+    return $full;
+}
+
+function tools_path_in_recycle(string $abs): bool
+{
+    $norm = settings_normalize_path($abs);
+    return $norm === '#recycle' || str_contains('/' . $norm . '/', '/#recycle/');
+}
+
+/**
+ * The nearest #recycle directory at the file's folder or any parent.
+ * Synology puts that folder at the root of a shared folder whose recycle bin is on.
+ */
+function tools_find_recycle(string $fileAbs): ?string
+{
+    $dir = settings_normalize_path(dirname($fileAbs));
+    $guard = 0;
+    while ($dir !== '' && $dir !== '.' && $guard < 48) {
+        $guard++;
+        $candidate = ($dir === '/' ? '' : $dir) . '/#recycle';
+        if (is_dir($candidate)) {
+            $real = realpath($candidate);
+            if ($real !== false && is_dir($real)) {
+                $normal = settings_normalize_path($real);
+                if (basename($normal) === '#recycle') {
+                    return $normal;
+                }
+            }
+        }
+        if ($dir === '/' || preg_match('#^[A-Za-z]:$#', $dir) === 1) {
+            break;
+        }
+        $parent = settings_normalize_path(dirname($dir));
+        if ($parent === $dir) {
+            break;
+        }
+        $dir = $parent;
+    }
+    return null;
+}
+
+/**
+ * Web Station unlink does not pass through File Station, so DSM would not
+ * move the file into #recycle. Place it under the #recycle folder instead.
+ *
+ * @return array{ok: bool, error: string, recycle: string}
+ */
+function tools_delete_to_recycle(string $fileAbs): array
+{
+    $fail = static function (string $error): array {
+        return ['ok' => false, 'error' => $error, 'recycle' => ''];
+    };
+    if (tools_path_in_recycle($fileAbs)) {
+        return $fail('That file is already in a recycle folder.');
+    }
+    if (!is_file($fileAbs)) {
+        return $fail('That file is not in the source.');
+    }
+    $recycle = tools_find_recycle($fileAbs);
+    if ($recycle === null) {
+        return $fail('No #recycle folder was found at or above the file.');
+    }
+    $share = settings_normalize_path(dirname($recycle));
+    $rel = tools_rel_under_root($share, $fileAbs);
+    if ($rel === null || $rel === '' || str_starts_with($rel, '#recycle/')) {
+        return $fail('Could not place the file inside #recycle.');
+    }
+    $dest = settings_normalize_path($recycle . '/' . $rel);
+    if (!str_starts_with($dest, $recycle . '/')) {
+        return $fail('Could not place the file inside #recycle.');
+    }
+    if (file_exists($dest)) {
+        return $fail('A file with that name is already in the recycle bin.');
+    }
+    $destDir = settings_normalize_path(dirname($dest));
+    if (!is_dir($destDir) && !@mkdir($destDir, 0775, true) && !is_dir($destDir)) {
+        return $fail('Could not move the file into #recycle.');
+    }
+    if (!@rename($fileAbs, $dest)) {
+        return $fail('Could not move the file into #recycle.');
+    }
+    return ['ok' => true, 'error' => '', 'recycle' => $recycle];
+}
+
 function tools_dir_has_children(string $abs, array $excludes): bool
 {
     $dh = @opendir($abs);

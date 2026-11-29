@@ -11,11 +11,11 @@ foreach ($sources as $source) {
     }
 }
 ?>
-<main class="page tools-page" data-tools-page data-tools-browse-url="<?= h(app_href('tools/browse.php')) ?>" data-tools-rename-url="<?= h(app_href('tools/rename-group.php')) ?>" data-tools-smart-plan-url="<?= h(app_href('tools/smart-rename-plan.php')) ?>" data-tools-smart-run-url="<?= h(app_href('tools/smart-rename-run.php')) ?>">
+<main class="page tools-page" data-tools-page data-tools-browse-url="<?= h(app_href('tools/browse.php')) ?>" data-tools-rename-url="<?= h(app_href('tools/rename-group.php')) ?>" data-tools-smart-plan-url="<?= h(app_href('tools/smart-rename-plan.php')) ?>" data-tools-smart-run-url="<?= h(app_href('tools/smart-rename-run.php')) ?>" data-tools-delete-url="<?= h(app_href('tools/delete.php')) ?>">
   <header class="home-intro">
     <p class="scan-kicker">Tools</p>
     <h1>File tools</h1>
-    <p>Right-click (or press and hold) a folder of media files for Rename Group. Use Smart Rename on a folder that only contains other folders — Grok plans episode-name cleanups, then you approve them.</p>
+    <p>Right-click (or press and hold) a file for Trash. Trash runs only when a #recycle folder is at or above that file. Right-click a folder of media files for Rename Group, or a folder that only contains other folders for Smart Rename.</p>
   </header>
 
   <?php if ($sources === []): ?>
@@ -35,13 +35,14 @@ foreach ($sources as $source) {
       <?php endforeach; ?>
     </select>
   </label>
-  <p class="hint" data-tools-status><?= $first ? 'Right-click a folder of files for Rename Group, or a folder of folders for Smart Rename.' : 'All configured sources are absent.' ?></p>
+  <p class="hint" data-tools-status><?= $first ? 'Right-click a file for Trash, a folder of files for Rename Group, or a folder of folders for Smart Rename.' : 'All configured sources are absent.' ?></p>
   <div class="tools-tree-wrap">
     <ul class="tools-tree" data-tools-tree></ul>
   </div>
-  <div class="col-panel" data-tools-menu hidden role="menu" aria-label="Folder actions">
+  <div class="col-panel" data-tools-menu hidden role="menu" aria-label="File tools">
     <button type="button" class="page-menu-item" data-tools-rename role="menuitem">Rename Group</button>
     <button type="button" class="page-menu-item" data-tools-smart-rename role="menuitem">Smart Rename</button>
+    <button type="button" class="page-menu-item" data-tools-delete role="menuitem" hidden>Trash</button>
   </div>
   <?php endif; ?>
 </main>

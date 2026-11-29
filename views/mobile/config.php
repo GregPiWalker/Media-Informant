@@ -168,7 +168,7 @@ if ($configTab !== 'video' && $configTab !== 'music' && $configTab !== 'general'
     <div id="config-panel-video" class="config-panel" data-config-panel="video" role="tabpanel" aria-labelledby="config-tab-video"<?= $configTab === 'video' ? '' : ' hidden' ?>>
     <section class="form-section">
       <h2>Video folders</h2>
-      <p class="hint">Absolute paths to video shares, one per row. Save settings to keep this list. Refresh Source Folders reads each saved source that is Present, adds new video files, and removes files that are gone. An Absent source, such as an unplugged drive, is skipped and its catalog files stay. Scan looks up posters and overviews.</p>
+      <p class="hint">Absolute paths to video shares, one per row. A green outline on the path means that folder was found. A red outline means it was not. Save settings to keep this list. Refresh Source Folders reads each folder that was found, adds new video files, and removes files that are gone. A folder that was not found, such as an unplugged drive, is skipped and its catalog files stay. Scan looks up posters and overviews.</p>
       <?php if (function_exists('kodi_enabled') && kodi_enabled()): ?>
       <p class="hint">SMB path is how Kodi reaches that share. It replaces the NAS folder when a file is played. Folder /volume1/video and SMB path smb://nas/video opens /volume1/video/Movies/Foo.mkv as smb://nas/video/Movies/Foo.mkv.</p>
       <?php endif; ?>
@@ -179,17 +179,28 @@ if ($configTab !== 'video' && $configTab !== 'music' && $configTab !== 'general'
             ?>
         <div class="folder-row" data-folder-row>
           <div class="folder-fields">
-            <label class="visually-hidden">Video folder</label>
-            <input type="text" name="video_roots[]" class="folder-input" value="<?= h($root) ?>" placeholder="/volume1/video" spellcheck="false" autocapitalize="off">
+            <?php
+            $presenceNote = '';
+            $presenceClass = '';
+            if ($presence === 'present') {
+                $presenceNote = ', found';
+                $presenceClass = ' is-source-present';
+            } elseif ($presence === 'blocked') {
+                $presenceNote = ', not allowed';
+                $presenceClass = ' is-source-absent';
+            } elseif ($presence === 'absent') {
+                $presenceNote = ', not found';
+                $presenceClass = ' is-source-absent';
+            }
+            ?>
+            <label class="visually-hidden">Video folder<?= h($presenceNote) ?></label>
+            <input type="text" name="video_roots[]" class="folder-input<?= h($presenceClass) ?>" value="<?= h($root) ?>" placeholder="/volume1/video" spellcheck="false" autocapitalize="off">
             <?php config_category_select('video_root_categories[]', (string) ($source['category'] ?? ''), $videoCategories, 'video'); ?>
             <?php if (function_exists('kodi_enabled') && kodi_enabled()): ?>
             <label class="kodi-field">
               <span class="field-label">SMB path</span>
               <input type="text" name="video_root_smb[]" class="folder-input" value="<?= h((string) ($source['smb'] ?? '')) ?>" placeholder="smb://nas/video" spellcheck="false" autocapitalize="off" autocomplete="off">
             </label>
-            <?php endif; ?>
-            <?php if ($presence !== ''): ?>
-            <?php config_source_folder_status($presence); ?>
             <?php endif; ?>
           </div>
           <button type="button" class="btn btn-ghost" data-remove-folder aria-label="Remove video folder">Remove</button>

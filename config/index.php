@@ -198,8 +198,20 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
 $settings = ($error !== '' && is_array($payload)) ? settings_normalize($payload) : settings_get(true);
 if (function_exists('source_presence_refresh')) {
-    source_presence_refresh('video', settings_source_paths(is_array($settings['video_roots'] ?? null) ? $settings['video_roots'] : []));
+    $videoPresence = source_presence_refresh('video', settings_source_paths(is_array($settings['video_roots'] ?? null) ? $settings['video_roots'] : []));
     source_presence_refresh('music', settings_source_paths(is_array($settings['music_roots'] ?? null) ? $settings['music_roots'] : []));
+    if (function_exists('app_log')) {
+        foreach ($videoPresence as $videoPath => $videoState) {
+            if ($videoPath === '' || $videoState === 'present') {
+                continue;
+            }
+            $videoReason = $videoState === 'blocked' ? 'is not allowed' : 'was not found';
+            app_log('config', 'Video source “' . $videoPath . '” ' . $videoReason . '.', [
+                'path' => $videoPath,
+                'presence' => $videoState,
+            ], 'warn');
+        }
+    }
 }
 $videoCategories = $settings['video_categories'] ?? settings_default_categories();
 $musicCategories = $settings['music_categories'] ?? [];

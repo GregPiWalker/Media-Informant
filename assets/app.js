@@ -661,7 +661,10 @@
     event.preventDefault();
     var rows = list.querySelectorAll('[data-folder-row]');
     if (rows.length <= 1) {
-      row.querySelectorAll('input[type="text"]').forEach(function (field) { field.value = ''; });
+      row.querySelectorAll('input[type="text"]').forEach(function (field) {
+        field.value = '';
+        field.classList.remove('is-source-present', 'is-source-absent');
+      });
       var status = row.querySelector('.folder-status');
       if (status) status.remove();
       return;
@@ -3798,6 +3801,7 @@
     var renameUrl = toolsPage.getAttribute('data-tools-rename-url') || '';
     var smartPlanUrl = toolsPage.getAttribute('data-tools-smart-plan-url') || '';
     var smartRunUrl = toolsPage.getAttribute('data-tools-smart-run-url') || '';
+    var deleteUrl = toolsPage.getAttribute('data-tools-delete-url') || '';
     var menuTarget = null;
     var smartPlans = [];
     var menuTimer = 0;
@@ -3816,13 +3820,21 @@
       toolsMenu.hidden = true;
     }
 
-    function toolsApplyMenu(folder) {
-      var hasMedia = folder.getAttribute('data-tools-has-media') === '1';
-      var hasFolders = folder.getAttribute('data-tools-has-folders') === '1';
+    function toolsApplyMenu(target) {
       var renameBtn = document.querySelector('[data-tools-rename]');
       var smartBtn = document.querySelector('[data-tools-smart-rename]');
+      var deleteBtn = document.querySelector('[data-tools-delete]');
+      if (target.hasAttribute('data-tools-file')) {
+        if (renameBtn) renameBtn.hidden = true;
+        if (smartBtn) smartBtn.hidden = true;
+        if (deleteBtn) deleteBtn.hidden = false;
+        return !!(deleteBtn && !deleteBtn.hidden);
+      }
+      var hasMedia = target.getAttribute('data-tools-has-media') === '1';
+      var hasFolders = target.getAttribute('data-tools-has-folders') === '1';
       if (renameBtn) renameBtn.hidden = !hasMedia;
       if (smartBtn) smartBtn.hidden = !hasFolders || hasMedia;
+      if (deleteBtn) deleteBtn.hidden = true;
       return (renameBtn && !renameBtn.hidden) || (smartBtn && !smartBtn.hidden);
     }
 
@@ -3878,7 +3890,11 @@
         ul.appendChild(li);
       });
       (data.files || []).forEach(function (file) {
+        var rel = toolsJoin(dir, file.name);
         var li = document.createElement('li');
+        li.setAttribute('data-tools-file', rel);
+        li.setAttribute('data-tools-name', file.name);
+        li.setAttribute('data-tools-dir', dir || '');
         var row = document.createElement('div');
         row.className = 'tools-row is-file';
         row.innerHTML = '<span class="tools-caret-spacer" aria-hidden="true"></span>' + toolsFileIcon()
@@ -3958,7 +3974,7 @@
       toolsTree.appendChild(li);
       toolsLoad('', kids, function (data) {
         toolsSetFlags(li, data);
-        if (data) toolsSetStatus('Right-click a folder of files for Rename Group, or a folder of folders for Smart Rename.');
+        if (data) toolsSetStatus('Right-click a file for Trash, a folder of files for Rename Group, or a folder of folders for Smart Rename.');
       });
     }
 
@@ -3994,20 +4010,22 @@
         }
       });
 
-      function folderFromEvent(event) {
-        var row = event.target.closest('.tools-row.is-folder');
+      function toolsTargetFromEvent(event) {
+        var row = event.target.closest('.tools-row');
         if (!row) return null;
-        return row.closest('[data-tools-folder]');
+        if (row.classList.contains('is-folder')) return row.closest('[data-tools-folder]');
+        if (row.classList.contains('is-file')) return row.closest('[data-tools-file]');
+        return null;
       }
 
       toolsTree.addEventListener('contextmenu', function (event) {
-        var folder = folderFromEvent(event);
-        if (!folder) return;
+        var target = toolsTargetFromEvent(event);
+        if (!target) return;
         event.preventDefault();
-        toolsOpenMenu(event.clientX, event.clientY, folder);
+        toolsOpenMenu(event.clientX, event.clientY, target);
       });
       toolsTree.addEventListener('touchstart', function (event) {
-        var folder = folderFromEvent(event);
+        var folder = toolsTargetFromEvent(event);
         if (!folder || !event.touches || !event.touches[0]) return;
         var touch = event.touches[0];
         menuFromPress = false;
@@ -4199,6 +4217,41 @@
         }).catch(function () {
           renameRun.disabled = false;
           if (err) { err.hidden = false; err.textContent = 'Rename failed.'; }
+        });
+      });
+    }
+
+    var deleteBtn = document.querySelector('[data-tools-delete]');
+    if (deleteBtn) {
+      deleteBtn.addEventListener('click', function (event) {
+        event.preventDefault();
+        toolsCloseMenu();
+        if (!menuTarget || !menuTarget.hasAttribute('data-tools-file') || !deleteUrl || !toolsSource) return;
+        var rel = menuTarget.getAttribute('data-tools-file') || '';
+        var name = menuTarget.getAttribute('data-tools-name') || rel || 'this file';
+        var parentDir = menuTarget.getAttribute('data-tools-dir') || '';
+        var parentList = menuTarget.parentElement;
+        if (!window.confirm('Trash “' + name + '”?')) return;
+        toolsSetStatus('Trashing “' + name + '”…');
+        fetch(deleteUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            src: toolsSource.value,
+            file: rel
+          })
+        }).then(function (r) { return r.json(); }).then(function (data) {
+          if (!data || !data.ok) {
+            toolsSetStatus((data && data.error) || 'Trash did not run.');
+            return;
+          }
+          toolsSetStatus('Trashed “' + name + '”.');
+          if (parentList && parentList.tagName === 'UL') {
+            toolsLoad(parentDir, parentList);
+          }
+        }).catch(function () {
+          toolsSetStatus('Trash did not run.');
         });
       });
     }

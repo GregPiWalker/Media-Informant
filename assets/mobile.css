@@ -10,6 +10,7 @@ html[data-theme="light"] {
   --accent-fg: #ffffff;
   --accent: #0461be;
   --error: #e62d42;
+  --source-present: #26a269;
   --absent: #9a4f1c;
   --absent-bg: rgb(154 79 28 / 10%);
   --shadow: 0 1px 2px rgb(0 0 6 / 6%), 0 8px 20px rgb(0 0 6 / 6%);
@@ -28,6 +29,7 @@ html[data-theme="dark"] {
   --accent-fg: #ffffff;
   --accent: #81d0ff;
   --error: #ff888c;
+  --source-present: #57e389;
   --absent: #c9895a;
   --absent-bg: rgb(201 137 90 / 12%);
   --shadow: none;
@@ -2298,6 +2300,16 @@ button.col-option,
   gap: 0.65rem;
 }
 
+.folder-list[data-folder-list="video"] {
+  gap: 0;
+}
+
+.folder-list[data-folder-list="video"] > .folder-row + .folder-row {
+  margin-top: 0.85rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--border);
+}
+
 .folder-row {
   display: flex;
   align-items: flex-start;
@@ -2339,6 +2351,14 @@ button.col-option,
 
 select.folder-input {
   padding-right: 2rem;
+}
+
+.folder-input.is-source-present {
+  border-color: var(--source-present);
+}
+
+.folder-input.is-source-absent {
+  border-color: var(--error);
 }
 
 .folder-status {
@@ -3374,6 +3394,10 @@ html[data-theme="dark"] .overlay-backdrop {
   color: var(--dim-fg);
   font-weight: 500;
   cursor: default;
+}
+
+.tools-tree [data-tools-file] > .tools-row {
+  cursor: context-menu;
 }
 
 .tools-row .expand-caret {

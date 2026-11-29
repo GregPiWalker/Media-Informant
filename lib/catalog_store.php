@@ -1241,6 +1241,66 @@ function catalog_store_update_one(string $catalog, array $item): bool
     }
 }
 
+/**
+ * Remove one catalog file and any empty leaf item above it.
+ * Null means the database write failed. False means there was no matching file.
+ */
+function catalog_store_drop_file(string $catalog, string $root, string $rel): ?bool
+{
+    $pdo = db_open($catalog);
+    if ($pdo === null) {
+        return null;
+    }
+    $root = function_exists('settings_normalize_path') ? settings_normalize_path($root) : $root;
+    $rel = str_replace('\\', '/', ltrim($rel, '/'));
+    if ($root === '' || $rel === '') {
+        return false;
+    }
+    $key = $root . "\n" . $rel;
+    $hash = function_exists('cache_item_id') ? cache_item_id($rel, $root) : '';
+    try {
+        $pdo->beginTransaction();
+        $find = $pdo->prepare('SELECT id, item_id FROM files WHERE path = ? OR id = ?');
+        $find->execute([$key, $hash !== '' ? $hash : $key]);
+        $file = $find->fetch();
+        if (!is_array($file)) {
+            $pdo->commit();
+            return false;
+        }
+        $fileId = (string) $file['id'];
+        $itemId = (string) ($file['item_id'] ?? '');
+        $pdo->prepare('DELETE FROM file_candidates WHERE file_id = ?')->execute([$fileId]);
+        $pdo->prepare('DELETE FROM files WHERE id = ?')->execute([$fileId]);
+        $guard = 0;
+        while ($itemId !== '' && !str_starts_with($itemId, 'folder:') && $guard < 8) {
+            $guard++;
+            $files = $pdo->prepare('SELECT 1 FROM files WHERE item_id = ? OR id = ? LIMIT 1');
+            $files->execute([$itemId, $itemId]);
+            if ($files->fetchColumn() !== false) {
+                break;
+            }
+            $kids = $pdo->prepare('SELECT 1 FROM items WHERE parent_id = ? LIMIT 1');
+            $kids->execute([$itemId]);
+            if ($kids->fetchColumn() !== false) {
+                break;
+            }
+            $parentStmt = $pdo->prepare('SELECT parent_id FROM items WHERE id = ?');
+            $parentStmt->execute([$itemId]);
+            $parent = $parentStmt->fetchColumn();
+            $pdo->prepare('DELETE FROM items WHERE id = ?')->execute([$itemId]);
+            $itemId = is_string($parent) ? $parent : '';
+        }
+        $pdo->commit();
+        return true;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        db_last_error('Could not drop catalog file: ' . $e->getMessage());
+        return null;
+    }
+}
+
 function catalog_store_drop_root(string $catalog, string $root): int
 {
     $pdo = db_open($catalog);
