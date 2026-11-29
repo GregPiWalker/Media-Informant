@@ -2195,10 +2195,16 @@
     function lockListColumns() {
       var table = catalog.querySelector('.catalog-table');
       if (!table) return false;
+      var wrap = table.parentNode;
       var ths = table.querySelectorAll('thead th');
       if (!ths.length) return false;
+      var limit = wrap && wrap.clientWidth ? Math.floor(wrap.clientWidth) : 0;
+      var before = table.getBoundingClientRect().width;
+      // The first paint already fits. Measuring max-content and writing a
+      // wider pixel width makes the phone scale the whole page down.
+      var firstFit = table.style.width === '' && limit > 0 && before > 0 && before <= limit + 1;
       table.style.tableLayout = 'auto';
-      table.style.width = '';
+      table.style.width = firstFit ? '100%' : '';
       var i;
       for (i = 0; i < ths.length; i += 1) ths[i].style.width = '';
       var widths = [];
@@ -2209,7 +2215,30 @@
         widths.push(px);
         total += px;
       }
-      if (total < 1) return false;
+      if (total < 1) {
+        table.style.width = '';
+        return false;
+      }
+      if (limit > 0 && total > limit && (firstFit || table.getBoundingClientRect().width <= limit + 1)) {
+        var over = total - limit;
+        for (i = widths.length - 1; i >= 0 && over > 0; i -= 1) {
+          if (widths[i] <= 1) continue;
+          var take = widths[i] - 1;
+          if (take > over) take = over;
+          widths[i] -= take;
+          over -= take;
+        }
+        total = 0;
+        for (i = 0; i < widths.length; i += 1) total += widths[i];
+      } else if (firstFit && limit > 0 && total < limit) {
+        var gap = limit - total;
+        var grow = 0;
+        for (i = 1; i < widths.length; i += 1) {
+          if (widths[i] >= widths[grow]) grow = i;
+        }
+        widths[grow] += gap;
+        total = limit;
+      }
       for (i = 0; i < ths.length; i += 1) {
         if (widths[i] > 0) ths[i].style.width = widths[i] + 'px';
       }
