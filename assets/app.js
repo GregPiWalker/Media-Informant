@@ -3705,6 +3705,28 @@
     return !!(input.files && input.files.length);
   }
 
+  function discCoverMessage() {
+    var ua = navigator.userAgent || '';
+    var platform = navigator.platform || '';
+    var points = navigator.maxTouchPoints || 0;
+    var ios = /iPad|iPhone|iPod/.test(ua) || (platform === 'MacIntel' && points > 1);
+    var shell = document.documentElement.getAttribute('data-shell') || '';
+    if (ios || shell !== 'desktop') return 'Photo required';
+    return 'Select a JPEG or PNG file';
+  }
+
+  function discCoverPrompt(form, show) {
+    var prompt = form.querySelector('[data-disc-prompt]');
+    if (!prompt) return;
+    if (!show) {
+      prompt.textContent = '';
+      prompt.hidden = true;
+      return;
+    }
+    prompt.textContent = discCoverMessage();
+    prompt.hidden = false;
+  }
+
   var discCoverForm = document.querySelector('[data-disc-cover]');
   if (discCoverForm) {
     var discCoverName = discCoverForm.querySelector('[data-disc-name]');
@@ -3716,17 +3738,32 @@
         discCoverName.textContent = pickedName || 'No photo yet';
         if (pickedName) discCoverName.classList.add('is-set');
         else discCoverName.classList.remove('is-set');
+        if (pickedName) discCoverPrompt(discCoverForm, false);
       });
     }
+    document.addEventListener('click', function (event) {
+      var prompt = discCoverForm.querySelector('[data-disc-prompt]');
+      if (!prompt || prompt.hidden) return;
+      var node = event.target;
+      if (node && node.closest && node.closest('.disc-upload-submit')) return;
+      prompt.textContent = '';
+      prompt.hidden = true;
+    });
   }
-  if (discCoverForm && window.FileReader) {
+  if (discCoverForm) {
     discCoverForm.addEventListener('submit', function (event) {
       if (discCoverForm.getAttribute('data-disc-ready') === '1') return;
       var input = discCoverForm.querySelector('[data-disc-file]');
       var button = discCoverForm.querySelector('[type="submit"]');
-      if (!input || !input.files || !input.files.length) return;
+      if (!input || !input.files || !input.files.length) {
+        event.preventDefault();
+        discCoverPrompt(discCoverForm, true);
+        return;
+      }
+      if (!window.FileReader) return;
       var file = input.files[0];
       event.preventDefault();
+      discCoverPrompt(discCoverForm, false);
       if (button) button.disabled = true;
       var reader = new FileReader();
       reader.onload = function () {

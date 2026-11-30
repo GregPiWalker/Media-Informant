@@ -125,12 +125,12 @@ render_header(['section' => 'video']);
   <p class="hint"><a href="<?= h(app_href('video/disc.php?token=' . rawurlencode($token))) ?>">Choose a different title</a></p>
   <?php endif; ?>
   <?php else: ?>
-  <form class="disc-upload" method="post" action="<?= h(app_href('video/disc.php')) ?>" enctype="multipart/form-data" data-disc-cover>
+  <form class="disc-upload" method="post" action="<?= h(app_href('video/disc.php')) ?>" enctype="multipart/form-data" data-disc-cover novalidate>
     <input type="hidden" name="action" value="analyze">
     <section class="disc-upload-card">
       <h2>Case photo</h2>
       <label class="btn btn-ghost disc-file-btn">
-        <input id="disc-cover" class="disc-file-input" data-disc-file type="file" name="cover" accept="image/*" capture="environment" required>
+        <input id="disc-cover" class="disc-file-input" data-disc-file type="file" name="cover" accept="image/*" capture="environment">
         <svg class="disc-file-touch" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path fill="currentColor" d="M9 4.2h6l1.3 2.1H20a1.6 1.6 0 0 1 1.6 1.6v10.2A1.6 1.6 0 0 1 20 19.7H4a1.6 1.6 0 0 1-1.6-1.6V7.9A1.6 1.6 0 0 1 4 6.3h3.7L9 4.2Zm3 12.1a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4Z"/>
           <circle cx="12" cy="12.6" r="1.35" fill="var(--card-bg)"/>
@@ -138,9 +138,10 @@ render_header(['section' => 'video']);
         <span class="disc-file-touch">Take photo</span>
         <span class="disc-file-desk">Browse</span>
       </label>
+      <p class="disc-file-prompt" data-disc-prompt role="status" hidden></p>
       <p class="disc-file-status" data-disc-name>No photo yet</p>
       <ul class="disc-upload-notes">
-        <li>An iPad photo is converted to JPEG before it is read.</li>
+        <li>An iOS device photo is converted to JPEG before it is read.</li>
         <li>Up to 8 MB. The photo is not saved.</li>
       </ul>
     </section>
