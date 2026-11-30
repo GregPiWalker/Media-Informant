@@ -1048,7 +1048,7 @@
         }).filter(Boolean),
         sort: catalog.getAttribute('data-sort') || 'title',
         dir: catalog.getAttribute('data-dir') || 'asc',
-        kinds: (catalog.getAttribute('data-kinds') || 'movie show documentary').trim().split(/\s+/),
+        kinds: (catalog.getAttribute('data-kinds') || 'movie show documentary disc').trim().split(/\s+/),
         kinds_known: Array.prototype.map.call(catalog.querySelectorAll('[data-kind-filter]'), function (box) {
           return box.getAttribute('data-kind-filter');
         }).filter(Boolean),
@@ -2200,53 +2200,129 @@
       if (!table) return false;
       var wrap = table.parentNode;
       var ths = table.querySelectorAll('thead th');
-      if (!ths.length) return false;
-      var limit = wrap && wrap.clientWidth ? Math.floor(wrap.clientWidth) : 0;
-      var before = table.getBoundingClientRect().width;
-      // The first paint already fits. Measuring max-content and writing a
-      // wider pixel width makes the phone scale the whole page down.
-      var firstFit = table.style.width === '' && limit > 0 && before > 0 && before <= limit + 1;
-      table.style.tableLayout = 'auto';
-      table.style.width = firstFit ? '100%' : '';
+      if (!ths.length || !wrap) return false;
       var i;
       for (i = 0; i < ths.length; i += 1) ths[i].style.width = '';
-      var widths = [];
-      var total = 0;
-      for (i = 0; i < ths.length; i += 1) {
-        var w = ths[i].getBoundingClientRect().width;
-        var px = w > 0 ? Math.ceil(w) : 0;
-        widths.push(px);
-        total += px;
-      }
-      if (total < 1) {
-        table.style.width = '';
-        return false;
-      }
-      if (limit > 0 && total > limit && (firstFit || table.getBoundingClientRect().width <= limit + 1)) {
-        var over = total - limit;
-        for (i = widths.length - 1; i >= 0 && over > 0; i -= 1) {
-          if (widths[i] <= 1) continue;
-          var take = widths[i] - 1;
-          if (take > over) take = over;
-          widths[i] -= take;
-          over -= take;
-        }
-        total = 0;
-        for (i = 0; i < widths.length; i += 1) total += widths[i];
-      } else if (firstFit && limit > 0 && total < limit) {
-        var gap = limit - total;
-        var grow = 0;
-        for (i = 1; i < widths.length; i += 1) {
-          if (widths[i] >= widths[grow]) grow = i;
-        }
-        widths[grow] += gap;
-        total = limit;
-      }
-      for (i = 0; i < ths.length; i += 1) {
-        if (widths[i] > 0) ths[i].style.width = widths[i] + 'px';
-      }
       table.style.tableLayout = 'fixed';
-      table.style.width = total + 'px';
+      table.style.width = '100%';
+      table.style.maxWidth = '100%';
+      table.style.minWidth = '0';
+      var limit = wrap.clientWidth ? Math.floor(wrap.clientWidth) : 0;
+      if (limit < 1) return false;
+
+      function plainText(cell) {
+        var text = cell.textContent || '';
+        text = text.replace(/, primary genre/g, '');
+        text = text.replace(/\s+/g, ' ');
+        return text.replace(/^\s+|\s+$/g, '');
+      }
+
+      function textBox(text, sample) {
+        if (!text || !sample) return 0;
+        var cs = window.getComputedStyle(sample);
+        var span = document.createElement('span');
+        span.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden;white-space:nowrap;width:auto;max-width:none;';
+        span.style.font = cs.font;
+        span.style.letterSpacing = cs.letterSpacing;
+        span.style.textTransform = cs.textTransform;
+        span.textContent = text;
+        document.body.appendChild(span);
+        var width = span.getBoundingClientRect().width;
+        var pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+        span.remove();
+        if (!(width > 0)) return 0;
+        return Math.ceil(width + pad) + 2;
+      }
+
+      var rows = table.tBodies[0] ? table.tBodies[0].rows : [];
+      var kindsOn = ' ' + (catalog.getAttribute('data-kinds') || '') + ' ';
+      var longest = {};
+      var samples = {};
+      var r;
+      var c;
+      for (r = 0; r < rows.length; r += 1) {
+        if (rows[r].hidden || rows[r].hasAttribute('data-parent')) continue;
+        var kind = rows[r].getAttribute('data-kind') || '';
+        if (kind && kindsOn.indexOf(' ' + kind + ' ') < 0) continue;
+        var cells = rows[r].cells;
+        for (c = 0; c < cells.length; c += 1) {
+          var id = cells[c].getAttribute('data-col') || '';
+          if (!id || id === 'title' || id === 'poster') continue;
+          var text = plainText(cells[c]);
+          if (!samples[id]) samples[id] = cells[c];
+          if (text.length > (longest[id] ? longest[id].length : 0)) longest[id] = text;
+        }
+      }
+
+      var widths = [];
+      var titleAt = -1;
+      var posterAt = -1;
+      for (i = 0; i < ths.length; i += 1) {
+        var col = ths[i].getAttribute('data-col') || '';
+        if (ths[i].offsetWidth < 1) {
+          widths.push(0);
+          continue;
+        }
+        if (col === 'title') {
+          titleAt = i;
+          widths.push(0);
+          continue;
+        }
+        if (col === 'poster') {
+          posterAt = i;
+          widths.push(Math.ceil(ths[i].getBoundingClientRect().width));
+          continue;
+        }
+        var headW = textBox(plainText(ths[i]), ths[i]);
+        if (ths[i].querySelector('.sort-btn')) headW += 14;
+        var bodyW = textBox(longest[col] || '', samples[col] || null);
+        widths.push(headW > bodyW ? headW : bodyW);
+      }
+
+      var locked = posterAt >= 0 ? widths[posterAt] : 0;
+      if (locked > limit) locked = limit;
+      if (posterAt >= 0) widths[posterAt] = locked;
+      var flex = 0;
+      for (i = 0; i < widths.length; i += 1) {
+        if (i === titleAt || i === posterAt || widths[i] <= 0) continue;
+        flex += widths[i];
+      }
+      var titleMin = titleAt >= 0 ? Math.round(limit * 0.42) : 0;
+      if (titleMin > limit - locked) titleMin = Math.max(0, limit - locked);
+      var room = limit - locked - titleMin;
+      if (room < 0) room = 0;
+      if (flex > room && flex > 0) {
+        var scale = room / flex;
+        flex = 0;
+        for (i = 0; i < widths.length; i += 1) {
+          if (i === titleAt || i === posterAt || widths[i] <= 0) continue;
+          widths[i] = widths[i] * scale;
+          flex += widths[i];
+        }
+      }
+      if (titleAt >= 0) widths[titleAt] = Math.max(limit * 0.4, limit - locked - flex);
+
+      var total = 0;
+      var last = -1;
+      for (i = 0; i < widths.length; i += 1) {
+        if (widths[i] > 0) {
+          total += widths[i];
+          last = i;
+        }
+      }
+      if (total < 1 || last < 0) return true;
+      var used = 0;
+      for (i = 0; i < ths.length; i += 1) {
+        if (widths[i] <= 0) {
+          ths[i].style.width = '';
+          continue;
+        }
+        if (i === last) continue;
+        var pct = Math.floor(widths[i] / total * 1000) / 10;
+        used += pct;
+        ths[i].style.width = pct + '%';
+      }
+      ths[last].style.width = (Math.round((100 - used) * 10) / 10) + '%';
       listLayoutWidth = window.innerWidth || listLayoutWidth;
       return true;
     }
@@ -2578,7 +2654,7 @@
           if (parsed.dir) catalog.setAttribute('data-dir', parsed.dir);
           if (Array.isArray(parsed.columns)) catalog.setAttribute('data-cols', parsed.columns.join(' '));
           if (Array.isArray(parsed.kinds)) {
-            var allowedKinds = ['movie', 'show', 'documentary'];
+            var allowedKinds = ['movie', 'show', 'documentary', 'disc'];
             var kinds = parsed.kinds.filter(function (id) { return allowedKinds.indexOf(id) !== -1; });
             var knownKinds = Array.isArray(parsed.kinds_known) ? parsed.kinds_known : [];
             allowedKinds.forEach(function (id) {
@@ -3545,8 +3621,133 @@
       event.stopPropagation();
       fillPosterOverlay(poster);
       overlayOpen('poster');
+      return;
+    }
+    var discRemove = event.target.closest('[data-disc-remove-open]');
+    if (discRemove) {
+      event.preventDefault();
+      var discMenu = discRemove.closest('[data-menu]');
+      if (discMenu) {
+        var discPanel = discMenu.querySelector('[data-menu-panel]');
+        var discToggle = discMenu.querySelector('[data-menu-btn]');
+        if (discPanel) discPanel.hidden = true;
+        if (discToggle) {
+          discToggle.setAttribute('aria-expanded', 'false');
+          discToggle.classList.remove('is-active');
+        }
+      }
+      overlayOpen('disc-remove');
     }
   });
+
+  function discCoverBrand(bytes) {
+    if (!bytes || bytes.length < 12) return '';
+    if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'jpeg';
+    if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'png';
+    if (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) {
+      return String.fromCharCode(bytes[8], bytes[9], bytes[10], bytes[11]).toLowerCase();
+    }
+    return '';
+  }
+
+  function discCoverSubmit(form) {
+    form.setAttribute('data-disc-ready', '1');
+    form.submit();
+  }
+
+  function discDrawJpeg(img, maxEdge, done) {
+    var width = img.naturalWidth || img.width || 0;
+    var height = img.naturalHeight || img.height || 0;
+    if (width < 1 || height < 1) {
+      done(null);
+      return;
+    }
+    var edge = Math.max(width, height);
+    if (maxEdge > 0 && edge > maxEdge) {
+      var ratio = maxEdge / edge;
+      width = Math.max(1, Math.round(width * ratio));
+      height = Math.max(1, Math.round(height * ratio));
+    }
+    var canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    var ctx = canvas.getContext('2d');
+    if (!ctx || !canvas.toBlob) {
+      done(null);
+      return;
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(img, 0, 0, width, height);
+    canvas.toBlob(function (blob) {
+      if (blob && blob.size > 0 && blob.size <= 8 * 1024 * 1024) {
+        done(blob);
+        return;
+      }
+      if (maxEdge === 0) {
+        discDrawJpeg(img, 2048, done);
+        return;
+      }
+      if (maxEdge > 1600) {
+        discDrawJpeg(img, 1600, done);
+        return;
+      }
+      done(null);
+    }, 'image/jpeg', 0.85);
+  }
+
+  function discReplaceCover(input, blob) {
+    if (!window.DataTransfer || typeof File !== 'function') return false;
+    var named = new File([blob], 'cover.jpg', { type: 'image/jpeg' });
+    var list = new DataTransfer();
+    list.items.add(named);
+    input.files = list.files;
+    return !!(input.files && input.files.length);
+  }
+
+  var discCoverForm = document.querySelector('[data-disc-cover]');
+  if (discCoverForm && window.FileReader) {
+    discCoverForm.addEventListener('submit', function (event) {
+      if (discCoverForm.getAttribute('data-disc-ready') === '1') return;
+      var input = discCoverForm.querySelector('[data-disc-file]');
+      var button = discCoverForm.querySelector('[type="submit"]');
+      if (!input || !input.files || !input.files.length) return;
+      var file = input.files[0];
+      event.preventDefault();
+      if (button) button.disabled = true;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var brand = discCoverBrand(new Uint8Array(reader.result || []));
+        if (brand === 'jpeg' || brand === 'png') {
+          discCoverSubmit(discCoverForm);
+          return;
+        }
+        if (button) button.textContent = 'Converting photo…';
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+          URL.revokeObjectURL(url);
+          discDrawJpeg(img, 0, function (blob) {
+            if (blob) {
+              try {
+                discReplaceCover(input, blob);
+              } catch (err) {}
+            }
+            discCoverSubmit(discCoverForm);
+          });
+        };
+        img.onerror = function () {
+          URL.revokeObjectURL(url);
+          discCoverSubmit(discCoverForm);
+        };
+        img.src = url;
+      };
+      reader.onerror = function () {
+        discCoverSubmit(discCoverForm);
+      };
+      reader.readAsArrayBuffer(file.slice(0, 32));
+    });
+  }
 
   var logRoot = document.querySelector('[data-log-console]');
   if (logRoot) {

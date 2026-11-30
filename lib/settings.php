@@ -883,6 +883,9 @@ function settings_path_is_excluded(string $fullPath, array $excludes): bool
 
 function settings_item_excluded(array $item, ?array $excludes = null, array $library = []): bool
 {
+    if (function_exists('library_item_physical') && library_item_physical($item)) {
+        return false;
+    }
     $excludes ??= settings_video_excludes();
     return settings_path_is_excluded(format_source_path($item), $excludes);
 }
@@ -936,6 +939,9 @@ function settings_path_status_label(string $status): string
 
 function settings_item_in_roots(array $item, array $roots, array $library = []): bool
 {
+    if (function_exists('library_item_physical') && library_item_physical($item)) {
+        return true;
+    }
     if ($roots === []) {
         return false;
     }

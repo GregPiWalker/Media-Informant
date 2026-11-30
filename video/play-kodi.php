@@ -42,6 +42,9 @@ if ($item === null && function_exists('catalog_store_find')) {
 if ($item === null) {
     kodi_play_json(['ok' => false, 'error' => 'That title was not found.'], 404);
 }
+if (function_exists('library_item_physical') && library_item_physical($item)) {
+    kodi_play_json(['ok' => false, 'error' => 'This item has no file to play.']);
+}
 
 $host = kodi_selected_host();
 if ($host === null) {

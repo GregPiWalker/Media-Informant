@@ -150,7 +150,7 @@ final class CatalogPreferences
 
         $dir = strtolower((string) ($data['dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
 
-        $allKinds = ['movie', 'show', 'documentary'];
+        $allKinds = ['movie', 'show', 'documentary', 'disc'];
         $kinds = $data['kinds'] ?? $allKinds;
         if (!is_array($kinds)) {
             $kinds = $allKinds;
@@ -168,8 +168,13 @@ final class CatalogPreferences
                     $kindOut[] = $kind;
                 }
             }
-        } elseif (!in_array('documentary', $kindOut, true)) {
-            $kindOut[] = 'documentary';
+        } else {
+            if (!in_array('documentary', $kindOut, true)) {
+                $kindOut[] = 'documentary';
+            }
+            if (!in_array('disc', $kindOut, true)) {
+                $kindOut[] = 'disc';
+            }
         }
         if ($kindOut === []) {
             $kindOut = $allKinds;
@@ -316,6 +321,7 @@ final class CatalogRecord
         public ?int $addedAt = null,
         public string $blurb = '',
         public string $primaryGenre = '',
+        public string $material = 'digital',
     ) {
     }
 
@@ -347,10 +353,12 @@ final class CatalogRecord
         $matchSource = library_match_source($item);
         $matchLabel = library_match_source_label($matchSource);
         $genreLabel = $genres !== [] ? implode(', ', $genres) : '';
+        $material = function_exists('library_item_material') ? library_item_material($item) : 'digital';
+        $physical = $material === 'physical';
         $season = isset($item['season']) && $item['season'] !== null && $item['season'] !== ''
             ? (int) $item['season']
             : null;
-        if (function_exists('season_number_from_path')) {
+        if (!$physical && function_exists('season_number_from_path')) {
             $folderSeason = season_number_from_path((string) ($item['path'] ?? ''));
             if ($folderSeason !== null) {
                 $season = $folderSeason;
@@ -364,7 +372,7 @@ final class CatalogRecord
             $kind = ($season !== null || $episode !== null) ? 'show' : 'movie';
         }
         $grouped = function_exists('library_item_grouped') ? library_item_grouped($item) : ($kind === 'show');
-        if ($kind === 'show') {
+        if ($kind === 'show' && !$physical) {
             $grouped = true;
         }
         $seriesTitle = $parsed !== '' ? $parsed : $title;
@@ -459,7 +467,12 @@ final class CatalogRecord
         }
         $sourceFolder = '';
         $sourceFolderKey = '';
-        if ($kind === 'movie') {
+        if ($physical) {
+            $grouped = false;
+            $groupKey = $id;
+            $episodeGroupKey = $id;
+            $cellTitle = $title;
+        } elseif ($kind === 'movie') {
             $sourceFolder = catalog_movie_folder(
                 (string) ($item['root'] ?? ''),
                 (string) ($item['path'] ?? ''),
@@ -512,6 +525,7 @@ final class CatalogRecord
             catalog_item_added($item),
             catalog_item_blurb($item),
             library_primary_genre($item),
+            $material,
         );
     }
 
@@ -840,6 +854,9 @@ final class CatalogGroup
 
     public function isSeries(): bool
     {
+        if ($this->head->material === 'physical') {
+            return false;
+        }
         return $this->head->grouped || $this->kind === 'show';
     }
 
@@ -1163,6 +1180,14 @@ function catalog_episode_parts_href(string $seriesGroupId, string $episodeGroupK
     return 'group.php?key=' . rawurlencode('parts::' . $seriesGroupId . '::ep::' . $episodeGroupKey);
 }
 
+function catalog_filter_kind(CatalogRecord $record): string
+{
+    if ($record->material === 'physical') {
+        return 'disc';
+    }
+    return $record->kind !== '' ? $record->kind : 'movie';
+}
+
 function catalog_group_href(CatalogGroup $group): string
 {
     if (!$group->isSeries()) {
@@ -1217,6 +1242,9 @@ function catalog_group_facts(CatalogGroup $group): array
     }
     if ($playId === '' && $ids !== []) {
         $playId = $ids[0];
+    }
+    if ($head->material === 'physical') {
+        $playId = '';
     }
     $seasons = 0;
     $episodes = 0;
@@ -1701,7 +1729,7 @@ function catalog_genre_card_fields(string $name, array $groups): array
     $length = strlen($search);
     foreach ($groups as $group) {
         foreach ($group->members as $member) {
-            $kind = $member->kind !== '' ? $member->kind : 'movie';
+            $kind = catalog_filter_kind($member);
             if (!in_array($kind, $kinds, true)) {
                 $kinds[] = $kind;
             }

@@ -369,6 +369,77 @@ function library_flag_bool(mixed $value): bool
     return $s === '1' || $s === 'true' || $s === 'yes' || $s === 'on';
 }
 
+function library_physical_root(): string
+{
+    return 'material:physical';
+}
+
+function library_item_material(array $item): string
+{
+    if (($item['material'] ?? '') === 'physical') {
+        return 'physical';
+    }
+    $root = (string) ($item['root'] ?? '');
+    return $root === library_physical_root() ? 'physical' : 'digital';
+}
+
+function library_item_physical(array $item): bool
+{
+    return library_item_material($item) === 'physical';
+}
+
+/**
+ * Packaging traits Grok read from the case. Not a TMDB field.
+ * Empty when none of the known traits were visible.
+ */
+function library_disc_format(array $item): string
+{
+    $raw = trim((string) ($item['disc_format'] ?? ''));
+    if ($raw === '' || strlen($raw) > 48) {
+        return '';
+    }
+    return library_disc_format_normalize($raw);
+}
+
+function library_disc_format_normalize(string $raw): string
+{
+    $text = strtolower(trim($raw));
+    if ($text === '') {
+        return '';
+    }
+    $text = str_replace(['3-d', '3 d', 'three-d', 'three d'], '3d', $text);
+    $found = [];
+    $checks = [
+        '3D' => '/\b3d\b/',
+        '4K' => '/\b4k\b/',
+        'UHD' => '/\buhd\b|\bultra\s*hd\b/',
+        '1080p' => '/\b1080p\b/',
+        'Blu-ray' => '/\bblu-?ray\b/',
+        'DVD' => '/\bdvd\b/',
+    ];
+    foreach ($checks as $label => $pattern) {
+        if (preg_match($pattern, $text) === 1) {
+            $found[] = $label;
+        }
+    }
+    $joined = implode(', ', $found);
+    return strlen($joined) > 48 ? '' : $joined;
+}
+
+function library_disc_format_label(string $format): string
+{
+    $parts = [];
+    foreach (explode(',', $format) as $token) {
+        $token = trim($token);
+        if ($token === '3D') {
+            $parts[] = '3D playback';
+        } elseif ($token !== '') {
+            $parts[] = $token;
+        }
+    }
+    return implode(', ', $parts);
+}
+
 function library_item_kind(array $item): string
 {
     $kind = (string) ($item['kind'] ?? '');
@@ -396,6 +467,9 @@ function library_has_user_grouped(array $item): bool
 
 function library_item_grouped(array $item): bool
 {
+    if (library_item_physical($item)) {
+        return false;
+    }
     if (library_item_kind($item) === 'show') {
         return true;
     }
@@ -704,6 +778,9 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
 
 function library_filename_year(array $item): ?int
 {
+    if (library_item_physical($item)) {
+        return null;
+    }
     if (!function_exists('scan_parse_path')) {
         require_once __DIR__ . '/folders.php';
     }
@@ -1058,6 +1135,9 @@ function library_clear_match(array $item): array
  */
 function library_heal_filename_year(string $id, array $item): array
 {
+    if (library_item_physical($item)) {
+        return $item;
+    }
     if ($id === '' || ($item['year_source'] ?? '') === 'user' || !empty($item['tmdb_id']) || library_item_status($item) === 'matched') {
         return $item;
     }

@@ -148,6 +148,60 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
     }
 }
 
+if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'remove') {
+    if ((string) ($_POST['confirm'] ?? '') !== 'yes') {
+        $error = 'Say Yes to remove this disc.';
+    } elseif (!library_item_physical($item)) {
+        $error = 'Only a physical disc can be removed from the catalog this way.';
+    } else {
+        require_once dirname(__DIR__) . '/lib/scanner.php';
+        $lock = function_exists('scan_lock_open') ? scan_lock_open() : false;
+        if (function_exists('scan_lock_try') && !scan_lock_try($lock)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            $error = 'A scan is running. Wait until it finishes.';
+        } else {
+            $removed = false;
+            try {
+                $removed = function_exists('catalog_store_drop_file')
+                    ? catalog_store_drop_file('video', (string) ($item['root'] ?? ''), (string) ($item['path'] ?? ''))
+                    : null;
+                if ($removed === true) {
+                    $posterPath = isset($item['poster_path']) && is_string($item['poster_path']) ? $item['poster_path'] : null;
+                    $disk = function_exists('poster_local_disk') ? poster_local_disk($posterPath) : null;
+                    if (is_string($disk) && $disk !== '' && is_file($disk)) {
+                        @unlink($disk);
+                    }
+                }
+            } finally {
+                if (function_exists('scan_lock_release')) {
+                    scan_lock_release($lock);
+                } elseif (is_resource($lock)) {
+                    flock($lock, LOCK_UN);
+                    fclose($lock);
+                }
+            }
+            $label = (string) ($item['display_title'] ?? $item['title'] ?? 'Untitled');
+            if ($removed === true) {
+                if (function_exists('app_log')) {
+                    app_log('title', 'Removed physical disc “' . $label . '”.', ['id' => $id]);
+                }
+                header('Location: index.php', true, 303);
+                exit;
+            }
+            if ($removed === null) {
+                $error = 'Could not remove the disc. Check that cache/ is writable.';
+                if (function_exists('app_log')) {
+                    app_log('title', 'Could not remove physical disc “' . $label . '”.', ['id' => $id], 'warn');
+                }
+            } else {
+                $error = 'That disc is not in the catalog.';
+            }
+        }
+    }
+}
+
 if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'unhide') {
     $updated = cache_update_item($id, static function (array $row): array {
         return library_set_hidden($row, false);

@@ -90,6 +90,9 @@ function source_is_present(string $path): bool
 
 function source_is_absent_for_item(array $item): bool
 {
+    if (function_exists('library_item_physical') && library_item_physical($item)) {
+        return false;
+    }
     $root = function_exists('settings_item_root')
         ? settings_item_root($item)
         : (string) ($item['root'] ?? '');
@@ -106,6 +109,9 @@ function source_is_absent_for_item(array $item): bool
  */
 function source_file_availability(array $item): string
 {
+    if (function_exists('library_item_physical') && library_item_physical($item)) {
+        return 'ready';
+    }
     $full = function_exists('format_source_path') ? format_source_path($item) : '';
     if (function_exists('settings_normalize_path')) {
         $full = settings_normalize_path($full);
@@ -138,6 +144,7 @@ function source_command_label(string $action): string
         'unhide' => 'Unhide',
         'edit', 'save_data' => 'Edit Data',
         'set_primary' => 'Set as primary genre',
+        'remove' => 'Remove',
         'match' => 'Match title',
         'change_match' => 'Change match',
         default => 'This command',

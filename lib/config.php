@@ -279,7 +279,7 @@ function render_start(string $title): void
     ?>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, shrink-to-fit=no, viewport-fit=cover">
 <meta name="theme-color" content="<?= h($themeColor) ?>">
 <meta name="color-scheme" content="light dark">
 <script>
@@ -319,7 +319,7 @@ function render_start(string $title): void
 <link rel="icon" type="image/png" href="<?= h(app_href('images/' . rawurlencode('informant logo - light theme_160.png'))) ?>">
 <link rel="icon" type="image/png" href="<?= h(app_href('images/' . rawurlencode('informant logo - light theme_160.png'))) ?>" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/png" href="<?= h(app_href('images/' . rawurlencode('informant logo - dark theme_160.png'))) ?>" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="<?= h(app_href('assets/mobile.css')) ?>?v=85">
+<link rel="stylesheet" href="<?= h(app_href('assets/mobile.css')) ?>?v=87">
 </head>
 <body>
 <?php
@@ -353,7 +353,10 @@ function render_header(array $opts = []): void
       <a class="brand-text" href="<?= h(app_href('index.php')) ?>">Media Informant</a>
     </div>
     <div class="header-actions">
-      <?php if ($kodiPick): ?>
+      <?php
+      $discReady = function_exists('settings_xai_key') && trim(settings_xai_key()) !== '' && function_exists('curl_init');
+      $onDisc = str_ends_with(str_replace('\\', '/', (string) ($_SERVER['SCRIPT_NAME'] ?? '')), '/video/disc.php');
+      if ($kodiPick): ?>
       <div class="page-menu header-kodi" data-menu>
         <button type="button" class="btn btn-icon" data-menu-btn aria-expanded="false" aria-controls="kodi-host-menu" aria-haspopup="menu" aria-label="Choose Kodi player">
           <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -396,6 +399,14 @@ function render_header(array $opts = []): void
           <circle cx="11.6" cy="16.85" r="0.95" fill="currentColor"/>
         </svg>
       </a>
+      <?php if ($discReady): ?>
+      <a class="btn btn-icon<?= $onDisc ? ' is-active' : '' ?>" href="<?= h(app_href('video/disc.php')) ?>" aria-label="Add physical media"<?= $onDisc ? ' aria-current="page"' : '' ?>>
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M9 4.2h6l1.3 2.1H20a1.6 1.6 0 0 1 1.6 1.6v10.2A1.6 1.6 0 0 1 20 19.7H4a1.6 1.6 0 0 1-1.6-1.6V7.9A1.6 1.6 0 0 1 4 6.3h3.7L9 4.2Zm3 12.1a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4Z"/>
+          <circle cx="12" cy="12.6" r="1.35" fill="var(--header-bg)"/>
+        </svg>
+      </a>
+      <?php endif; ?>
     </div>
   </div>
   <?php if ($showBranches): ?>
@@ -523,7 +534,7 @@ function render_end(): void
     <ol class="log-console-list" data-log-list></ol>
   </div>
 </div>
-<script src="<?= h(app_href('assets/app.js')) ?>?v=90" defer></script>
+<script src="<?= h(app_href('assets/app.js')) ?>?v=94" defer></script>
 </body>
 </html>
 <?php

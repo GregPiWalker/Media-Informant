@@ -210,7 +210,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
         $label = $head->seriesTitle !== '' ? $head->seriesTitle : $head->title;
         $count = count($partMembers);
         ?>
-    <tr class="catalog-episode" hidden data-nest="1" data-group="<?= h($group->id) ?>" data-parent="<?= h($parentId) ?>" data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+    <tr class="catalog-episode" hidden data-nest="1" data-group="<?= h($group->id) ?>" data-parent="<?= h($parentId) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
       <td data-col="poster"></td>
       <td data-col="title">
         <div class="catalog-group-cell">
@@ -233,7 +233,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
         foreach ($partMembers as $record):
             $partName = $record->partLabel !== '' ? $record->partLabel : $record->title;
             ?>
-    <tr class="catalog-part" hidden data-nest="2" data-card data-parent="<?= h($group->id) ?>" data-kind="<?= h($record->kind) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
+    <tr class="catalog-part" hidden data-nest="2" data-card data-parent="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($record)) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
       <td data-col="poster"></td>
       <td data-col="title">
         <div class="catalog-group-cell">
@@ -250,7 +250,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
         return;
     }
     ?>
-    <tr class="catalog-episode" hidden data-nest="1" data-card data-parent="<?= h($parentId) ?>" data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+    <tr class="catalog-episode" hidden data-nest="1" data-card data-parent="<?= h($parentId) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_sort_attrs($head) ?>>
       <td data-col="poster"></td>
       <td data-col="title">
         <div class="catalog-group-cell">
@@ -370,6 +370,10 @@ $posterChoices = [
           <input type="checkbox" data-kind-filter="documentary"<?= $prefs->showsKind('documentary') ? ' checked' : '' ?>>
           Documentaries
         </label>
+        <label class="kind-chip">
+          <input type="checkbox" data-kind-filter="disc"<?= $prefs->showsKind('disc') ? ' checked' : '' ?>>
+          Discs
+        </label>
         <?php if ($view === 'poster'): ?>
         <button type="button" class="kind-chip catalog-sort-btn" data-sort-open aria-haspopup="true" aria-controls="sort-panel" aria-expanded="false">Sort</button>
         <?php elseif ($view === 'genre'): ?>
@@ -479,7 +483,7 @@ $posterChoices = [
                 }
                 ?>
             <?php if ($partMovie): ?>
-            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
               <td data-col="poster"><?= catalog_thumb_button($head, 'sm', $head->seriesTitle !== '' ? $head->seriesTitle : $head->title, count($partMembers) . ' parts') ?></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -501,7 +505,7 @@ $posterChoices = [
             foreach ($partMembers as $record):
                 $partName = $record->partLabel !== '' ? $record->partLabel : $record->title;
                 ?>
-            <tr class="catalog-part" hidden data-nest="1" data-card data-parent="<?= h($group->id) ?>" data-kind="<?= h($record->kind) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
+            <tr class="catalog-part" hidden data-nest="1" data-card data-parent="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($record)) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
               <td data-col="poster"></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -517,7 +521,7 @@ $posterChoices = [
             catalog_list_stash($group->id, (string) ob_get_clean());
             ?>
             <?php elseif ($series): ?>
-            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
               <td data-col="poster"><?= catalog_thumb_button($head, 'sm', $head->seriesTitle, ((int) $epCount) . ' ' . ($epCount === 1 ? 'episode' : 'episodes')) ?></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -550,7 +554,7 @@ $posterChoices = [
                 $clusterParent = $directFolders ? $group->id : $seasonGroup['id'];
                 if (!$directFolders):
                 ?>
-            <tr class="catalog-season" hidden data-nest="1" data-group="<?= h($seasonGroup['id']) ?>" data-parent="<?= h($group->id) ?>" data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h(implode(' ', $seasonSearch)) ?>"<?= catalog_source_attr($head) ?>>
+            <tr class="catalog-season" hidden data-nest="1" data-group="<?= h($seasonGroup['id']) ?>" data-parent="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h(implode(' ', $seasonSearch)) ?>"<?= catalog_source_attr($head) ?>>
               <td data-col="poster"></td>
               <td data-col="title">
                 <button type="button" class="expand-btn" data-expand="<?= h($seasonGroup['id']) ?>" aria-expanded="false" aria-label="Show <?= h($seasonGroup['label']) ?>">
@@ -590,7 +594,7 @@ $posterChoices = [
                 $rowNest = $directFolders ? 1 : 2;
                 $partNest = $directFolders ? 2 : 3;
                 ?>
-            <tr class="catalog-episode" hidden data-nest="<?= (int) $rowNest ?>" data-group="<?= h($cluster['id']) ?>" data-parent="<?= h($clusterParent) ?>" data-kind="<?= h($first->kind) ?>" data-category="<?= h(catalog_cat_attr($first)) ?>" data-search="<?= h($clusterSearch) ?>"<?= catalog_source_attr($first) ?><?= catalog_sort_attrs($first) ?>>
+            <tr class="catalog-episode" hidden data-nest="<?= (int) $rowNest ?>" data-group="<?= h($cluster['id']) ?>" data-parent="<?= h($clusterParent) ?>" data-kind="<?= h(catalog_filter_kind($first)) ?>" data-category="<?= h(catalog_cat_attr($first)) ?>" data-search="<?= h($clusterSearch) ?>"<?= catalog_source_attr($first) ?><?= catalog_sort_attrs($first) ?>>
               <td data-col="poster"></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -622,7 +626,7 @@ $posterChoices = [
             foreach ($parts as $record):
                 $partName = $record->partLabel !== '' ? $record->partLabel : $record->episodeLabel;
                 ?>
-            <tr class="catalog-part" hidden data-nest="<?= (int) $partNest ?>" data-card data-parent="<?= h($cluster['id']) ?>" data-kind="<?= h($record->kind) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
+            <tr class="catalog-part" hidden data-nest="<?= (int) $partNest ?>" data-card data-parent="<?= h($cluster['id']) ?>" data-kind="<?= h(catalog_filter_kind($record)) ?>" data-category="<?= h(catalog_cat_attr($record)) ?>" data-search="<?= h($record->search) ?>"<?= catalog_source_attr($record) ?><?= catalog_watch_attr($record) ?><?= catalog_sort_attrs($record) ?>>
               <td data-col="poster"></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -640,7 +644,7 @@ $posterChoices = [
             <?php else:
                 $rowNest = $directFolders ? 1 : 2;
                 ?>
-            <tr class="catalog-episode" hidden data-nest="<?= (int) $rowNest ?>" data-card data-parent="<?= h($clusterParent) ?>" data-kind="<?= h($first->kind) ?>" data-category="<?= h(catalog_cat_attr($first)) ?>" data-search="<?= h($clusterSearch) ?>"<?= catalog_source_attr($first) ?><?= catalog_watch_attr($first) ?><?= catalog_sort_attrs($first) ?>>
+            <tr class="catalog-episode" hidden data-nest="<?= (int) $rowNest ?>" data-card data-parent="<?= h($clusterParent) ?>" data-kind="<?= h(catalog_filter_kind($first)) ?>" data-category="<?= h(catalog_cat_attr($first)) ?>" data-search="<?= h($clusterSearch) ?>"<?= catalog_source_attr($first) ?><?= catalog_watch_attr($first) ?><?= catalog_sort_attrs($first) ?>>
               <td data-col="poster"></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -666,7 +670,7 @@ $posterChoices = [
             catalog_list_stash($group->id, (string) ob_get_clean());
             ?>
             <?php else: ?>
-            <tr data-card data-kind="<?= h($head->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+            <tr data-card data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_sort_attrs($head) ?>>
               <td data-col="poster">
                 <?= catalog_thumb_button($head, 'sm', $head->title) ?>
               </td>
@@ -703,7 +707,7 @@ $posterChoices = [
                 ?>
         <h2 class="poster-bucket" data-poster-bucket><?= h($bucket) ?></h2>
             <?php endif; ?>
-        <a class="card" href="<?= h($cardHref) ?>" data-card data-quick data-kind="<?= h($group->kind) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_card_watch_attr($group) ?><?= catalog_sort_attrs($head) ?> data-sort-rating="<?= h((string) $facts['rating_key']) ?>" data-sort-added="<?= h((string) $facts['added_key']) ?>"<?= catalog_poster_bucket_attrs($group) ?> data-quick-title="<?= h($title) ?>" data-quick-year="<?= h((string) $facts['year']) ?>" data-quick-rating="<?= h((string) $facts['rating_label']) ?>" data-quick-blurb="<?= h((string) $facts['blurb']) ?>" data-quick-play="<?= h((string) $facts['play_id']) ?>" data-watch-ids="<?= h((string) $facts['watch_ids']) ?>" data-quick-seasons="<?= (int) $facts['seasons'] ?>" data-quick-episodes="<?= (int) $facts['episodes'] ?>" data-quick-parts="<?= (int) $facts['parts'] ?>" data-quick-href="<?= h($cardHref) ?>">
+        <a class="card" href="<?= h($cardHref) ?>" data-card data-quick data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_card_watch_attr($group) ?><?= catalog_sort_attrs($head) ?> data-sort-rating="<?= h((string) $facts['rating_key']) ?>" data-sort-added="<?= h((string) $facts['added_key']) ?>"<?= catalog_poster_bucket_attrs($group) ?> data-quick-title="<?= h($title) ?>" data-quick-year="<?= h((string) $facts['year']) ?>" data-quick-rating="<?= h((string) $facts['rating_label']) ?>" data-quick-blurb="<?= h((string) $facts['blurb']) ?>" data-quick-play="<?= h((string) $facts['play_id']) ?>" data-watch-ids="<?= h((string) $facts['watch_ids']) ?>" data-quick-seasons="<?= (int) $facts['seasons'] ?>" data-quick-episodes="<?= (int) $facts['episodes'] ?>" data-quick-parts="<?= (int) $facts['parts'] ?>" data-quick-href="<?= h($cardHref) ?>">
           <div class="poster">
             <?php if ($head->poster): ?>
             <img src="<?= h($head->poster) ?>" alt="" width="342" height="513" loading="lazy" decoding="async">

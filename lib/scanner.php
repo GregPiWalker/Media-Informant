@@ -258,7 +258,22 @@ function scan_job_catalog_items(array $job): array
 
     $old = cache_read_library();
     foreach (is_array($old['items'] ?? null) ? $old['items'] : [] as $item) {
-        if (!is_array($item) || (string) ($item['path'] ?? '') === '') {
+        if (!is_array($item)) {
+            continue;
+        }
+        if (function_exists('library_item_physical') && library_item_physical($item)) {
+            $key = scan_item_key($item);
+            if ($key === '' || $key === "\n") {
+                $key = 'physical:' . (string) ($item['id'] ?? '');
+            }
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $out[] = $item;
+            $seen[$key] = true;
+            continue;
+        }
+        if ((string) ($item['path'] ?? '') === '') {
             continue;
         }
         $key = scan_item_key($item);
@@ -601,7 +616,18 @@ function catalog_discover_roots(array $roots, string $catalog = 'video'): array
         $seen[$key] = true;
     }
     foreach ($oldItems as $item) {
-        if (!is_array($item) || (string) ($item['path'] ?? '') === '') {
+        if (!is_array($item)) {
+            continue;
+        }
+        if (function_exists('library_item_physical') && library_item_physical($item)) {
+            $key = scan_item_key($item);
+            if (!isset($seen[$key])) {
+                $out[] = $item;
+                $seen[$key] = true;
+            }
+            continue;
+        }
+        if ((string) ($item['path'] ?? '') === '') {
             continue;
         }
         $key = scan_item_key($item);
@@ -1792,6 +1818,9 @@ function scan_job_begin(string $mode = 'retry', string $catalog = 'video', strin
     $presentSet = array_fill_keys($presentRoots, true);
     foreach (is_array($old['items'] ?? null) ? $old['items'] : [] as $item) {
         if (!is_array($item) || (string) ($item['path'] ?? '') === '') {
+            continue;
+        }
+        if (function_exists('library_item_physical') && library_item_physical($item)) {
             continue;
         }
         if ($scopeIds !== null && !isset($scopeIds[(string) ($item['id'] ?? '')])) {
@@ -3609,7 +3638,21 @@ function library_sync_video_catalog(): array
         $configured[settings_normalize_path($root)] = true;
     }
     foreach ($oldItems as $item) {
-        if (!is_array($item) || (string) ($item['path'] ?? '') === '') {
+        if (!is_array($item)) {
+            continue;
+        }
+        if (function_exists('library_item_physical') && library_item_physical($item)) {
+            $key = scan_item_key($item);
+            if ($key === '' || $key === "\n") {
+                $key = 'physical:' . (string) ($item['id'] ?? '');
+            }
+            if (!isset($seen[$key])) {
+                $items[] = $item;
+                $seen[$key] = true;
+            }
+            continue;
+        }
+        if ((string) ($item['path'] ?? '') === '') {
             continue;
         }
         $root = settings_item_root($item, $old);

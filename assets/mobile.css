@@ -966,7 +966,8 @@ button.col-option,
 
 .catalog:not([data-kinds~="movie"]) [data-kind="movie"],
 .catalog:not([data-kinds~="show"]) [data-kind="show"],
-.catalog:not([data-kinds~="documentary"]) [data-kind="documentary"] {
+.catalog:not([data-kinds~="documentary"]) [data-kind="documentary"],
+.catalog:not([data-kinds~="disc"]) [data-kind="disc"] {
   display: none !important;
 }
 
@@ -1128,9 +1129,9 @@ button.col-option,
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow-x: auto;
+  overflow-x: hidden;
+  overflow-x: clip;
   overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
   padding: 0 0 0.5rem;
 }
 
@@ -1141,9 +1142,11 @@ button.col-option,
   --poster-pad: 1rem;
   --poster-base: 2.75rem;
   --poster-col: calc(var(--poster-pad) + (var(--nest-step) * 3) + 2.5rem);
-  justify-self: start;
-  width: max-content;
-  min-width: 100%;
+  justify-self: stretch;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
 }
@@ -1160,6 +1163,8 @@ button.col-option,
   border-bottom: 1px solid var(--border);
   background: var(--window-bg);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .catalog-table tbody tr {
@@ -1206,9 +1211,14 @@ button.col-option,
   position: sticky;
   left: var(--poster-base);
   z-index: 3;
-  min-width: 10rem;
+  min-width: 0;
   padding-left: var(--title-pad);
   white-space: normal;
+}
+
+.catalog-table td[data-col="title"] {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .catalog[data-cols~="poster"] .catalog-table th[data-col="title"],
@@ -1710,10 +1720,22 @@ button.col-option,
 .detail-year,
 .detail-rating,
 .detail-runtime,
+.detail-format,
 .detail-watched {
   margin-top: 0.3rem;
   color: var(--dim-fg);
   font-size: 1rem;
+}
+
+.disc-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-top: 1rem;
+}
+
+.disc-confirm-actions .btn {
+  min-width: 5.5rem;
 }
 
 .detail-notes-text {

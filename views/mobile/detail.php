@@ -15,6 +15,8 @@ $genresStored = false;
 $primaryGenre = '';
 $cast = [];
 $path = '';
+$physical = false;
+$discFormatLabel = '';
 $status = 'unmatched';
 $matchSource = 'none';
 $poster = null;
@@ -30,9 +32,17 @@ $error = (string) ($error ?? '');
 if ($found) {
     $display = (string) ($item['display_title'] ?? $item['title'] ?? 'Untitled');
     $year = $item['year'] ?? null;
-    $path = format_source_path($item);
-    if ($path === '') {
-        $path = (string) ($item['filename'] ?? '');
+    $physical = function_exists('library_item_physical') && library_item_physical($item);
+    if ($physical) {
+        $path = 'physical disc';
+        $discFormatLabel = function_exists('library_disc_format_label')
+            ? library_disc_format_label(function_exists('library_disc_format') ? library_disc_format($item) : '')
+            : '';
+    } else {
+        $path = format_source_path($item);
+        if ($path === '') {
+            $path = (string) ($item['filename'] ?? '');
+        }
     }
     $status = library_item_status($item);
     $matchSource = library_match_source($item);
@@ -122,7 +132,7 @@ if ($found) {
     if (isset($item['season']) && $item['season'] !== '' && $item['season'] !== null) {
         $seasonNum = (int) $item['season'];
     }
-    if (function_exists('season_number_from_path')) {
+    if (!$physical && function_exists('season_number_from_path')) {
         $folderSeason = season_number_from_path((string) ($item['path'] ?? ''));
         if ($folderSeason !== null) {
             $seasonNum = $folderSeason;
@@ -188,7 +198,9 @@ $matchNote = '';
 $matchClass = 'hint';
 if ($found) {
     if ($status === 'unidentified') {
-        if ($scanIsMst) {
+        if ($physical) {
+            $matchNote = 'No catalog match was saved for this disc.';
+        } elseif ($scanIsMst) {
             $matchNote = 'Not looked up yet. Scan unidentified titles to search MST3K, or match it from the menu.';
         } elseif ($scanIsRiff) {
             $matchNote = 'Not looked up yet. Scan unidentified titles to search RiffTrax, or match it from the menu.';
@@ -197,7 +209,9 @@ if ($found) {
         }
         $matchClass = 'unmatched-note';
     } elseif ($status !== 'matched') {
-        if ($scanIsMst) {
+        if ($physical) {
+            $matchNote = 'No confident match. Showing the title read from the case.';
+        } elseif ($scanIsMst) {
             $matchNote = 'No confident MST3K match. Showing the title parsed from the folder or filename.';
         } elseif ($scanIsRiff) {
             $matchNote = 'No confident RiffTrax match. Showing the title parsed from the folder or filename.';
@@ -214,7 +228,9 @@ if ($found) {
     } elseif ($matchSource === 'manual' && $lookupSource === 'RiffTrax') {
         $matchNote = 'Matched by you from RiffTrax.';
     } elseif ($matchSource === 'manual') {
-        $matchNote = 'Matched by you. Scan will keep this title.';
+        $matchNote = $physical
+            ? 'Matched by you from the disc case.'
+            : 'Matched by you. Scan will keep this title.';
     } elseif ($matchSource === 'grok' && $lookupSource === 'MST3K') {
         $matchNote = 'Matched by Grok from MST3K. Scan will keep this title.';
     } elseif ($matchSource === 'grok' && $lookupSource === 'RiffTrax') {
@@ -234,7 +250,7 @@ $backHref = $gkey !== ''
 $titleQs = $itemId !== '' ? ('id=' . rawurlencode($itemId) . ($gkey !== '' ? '&gkey=' . rawurlencode($gkey) : '')) : '';
 $kodiFile = '';
 $kodiPlayLabel = 'Play on Kodi';
-if ($found && !$editing && $itemId !== '' && function_exists('kodi_enabled') && kodi_enabled()) {
+if ($found && !$physical && !$editing && $itemId !== '' && function_exists('kodi_enabled') && kodi_enabled()) {
     $kodiRel = trim(str_replace('\\', '/', (string) ($item['path'] ?? '')));
     if ($kodiRel !== '' && $kodiRel !== '.' && $kodiRel !== '/') {
         $kodiFile = $itemId;
@@ -266,6 +282,27 @@ render_header(['section' => 'video']);
         </svg>
       </button>
       <div class="page-menu-panel" id="detail-menu" data-menu-panel hidden role="menu" aria-label="Title actions">
+        <?php if ($physical): ?>
+        <?php if (!$editing): ?>
+        <a class="page-menu-item" role="menuitem" href="<?= h(app_href('video/title.php?' . $titleQs . '&edit=1')) ?>">Edit Data</a>
+        <?php endif; ?>
+        <?php if (library_item_hidden($item)): ?>
+        <form method="post" action="<?= h(app_href('video/title.php?' . $titleQs)) ?>" role="none">
+          <input type="hidden" name="id" value="<?= h($itemId) ?>">
+          <?php if ($gkey !== ''): ?><input type="hidden" name="gkey" value="<?= h($gkey) ?>"><?php endif; ?>
+          <input type="hidden" name="action" value="unhide">
+          <button type="submit" class="page-menu-item" role="menuitem">Unhide</button>
+        </form>
+        <?php else: ?>
+        <form method="post" action="<?= h(app_href('video/title.php?' . $titleQs)) ?>" role="none">
+          <input type="hidden" name="id" value="<?= h($itemId) ?>">
+          <?php if ($gkey !== ''): ?><input type="hidden" name="gkey" value="<?= h($gkey) ?>"><?php endif; ?>
+          <input type="hidden" name="action" value="hide">
+          <button type="submit" class="page-menu-item" role="menuitem">Hide</button>
+        </form>
+        <?php endif; ?>
+        <button type="button" class="page-menu-item" role="menuitem" data-disc-remove-open>Remove</button>
+        <?php else: ?>
         <a class="page-menu-item" role="menuitem" href="<?= h(app_href('video/match.php?id=' . $itemId . ($gkey !== '' ? '&gkey=' . rawurlencode($gkey) : ''))) ?>">
           <?= $status === 'matched' ? 'Change match' : 'Match title' ?>
         </a>
@@ -341,6 +378,7 @@ render_header(['section' => 'video']);
           <button type="submit" class="page-menu-item" role="menuitem">Hide</button>
         </form>
         <?php endif; ?>
+        <?php endif; ?>
       </div>
     </div>
     <?php endif; ?>
@@ -396,11 +434,14 @@ render_header(['section' => 'video']);
       <?php if ($runtimeLabel !== ''): ?>
       <p class="detail-runtime"><?= h($runtimeLabel) ?></p>
       <?php endif; ?>
+      <?php if ($physical && $discFormatLabel !== ''): ?>
+      <p class="detail-format">Picture format: <?= h($discFormatLabel) ?></p>
+      <?php endif; ?>
       <?php if ($watchedLabel !== ''): ?>
       <p class="detail-watched"><?= h($watchedLabel) ?></p>
       <?php endif; ?>
       <?php if (library_item_hidden($item)): ?>
-      <p class="hint">This file is hidden from the catalog.</p>
+      <p class="hint"><?= $physical ? 'This disc is hidden from the catalog.' : 'This file is hidden from the catalog.' ?></p>
       <?php endif; ?>
     </header>
 
@@ -569,6 +610,27 @@ render_header(['section' => 'video']);
     <p class="hint detail-match"><a href="<?= h($riffPage) ?>" rel="noopener noreferrer">Open on RiffTrax</a></p>
     <?php endif; ?>
   </article>
+  <?php if ($physical && $itemId !== ''): ?>
+  <div class="overlay" data-overlay="disc-remove" hidden>
+    <div class="overlay-backdrop" data-overlay-dismiss></div>
+    <button type="button" class="overlay-close" data-overlay-dismiss aria-label="Close">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+    </button>
+    <div class="overlay-pane" role="dialog" aria-modal="true" aria-labelledby="disc-remove-title">
+      <h2 id="disc-remove-title">Remove this disc from the catalog?</h2>
+      <p>This removes the disc and its metadata.</p>
+      <form method="post" action="<?= h(app_href('video/title.php?' . $titleQs)) ?>">
+        <input type="hidden" name="id" value="<?= h($itemId) ?>">
+        <?php if ($gkey !== ''): ?><input type="hidden" name="gkey" value="<?= h($gkey) ?>"><?php endif; ?>
+        <input type="hidden" name="action" value="remove">
+        <div class="disc-confirm-actions">
+          <button type="submit" class="btn btn-accent" name="confirm" value="yes">Yes</button>
+          <button type="button" class="btn" data-overlay-dismiss>No</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  <?php endif; ?>
   <?php endif; ?>
 </main>
 <?php

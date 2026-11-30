@@ -365,6 +365,15 @@ function catalog_hydrate_file(array $row, PDOStatement $candStmt): array
     if (trim((string) ($extras['scan_service'] ?? '')) !== '') {
         $item['scan_service'] = catalog_scan_service_keep_value($extras['scan_service']);
     }
+    if (($extras['material'] ?? '') === 'physical' || $root === 'material:physical') {
+        $item['material'] = 'physical';
+    }
+    if (function_exists('library_disc_format')) {
+        $discFormat = library_disc_format(['disc_format' => $extras['disc_format'] ?? '']);
+        if ($discFormat !== '') {
+            $item['disc_format'] = $discFormat;
+        }
+    }
     $watchedAt = $row['watched_at'] ?? null;
     if (is_numeric($watchedAt) && (int) $watchedAt > 0) {
         $item['watched_at'] = (int) $watchedAt;
@@ -847,8 +856,9 @@ function catalog_store_upsert_item(PDO $pdo, string $catalog, array $item, int $
     $rel = str_replace('\\', '/', (string) ($item['path'] ?? ''));
     $filePath = $root . "\n" . $rel;
     $kind = function_exists('library_item_kind') ? library_item_kind($item) : (string) ($item['kind'] ?? 'movie');
+    $physical = function_exists('library_item_physical') && library_item_physical($item);
     $grouped = function_exists('library_item_grouped') ? library_item_grouped($item) : ($kind === 'show');
-    if ($kind === 'show') {
+    if ($kind === 'show' && !$physical) {
         $grouped = true;
     }
     $slug = catalog_slug_from_kind($kind, $catalog);
@@ -980,6 +990,13 @@ function catalog_store_upsert_item(PDO $pdo, string $catalog, array $item, int $
     }
     if (isset($item['runtime']) && is_numeric($item['runtime']) && (int) $item['runtime'] > 0) {
         $extras['runtime'] = (int) $item['runtime'];
+    }
+    if ($physical) {
+        $extras['material'] = 'physical';
+        $discFormat = function_exists('library_disc_format') ? library_disc_format($item) : '';
+        if ($discFormat !== '') {
+            $extras['disc_format'] = $discFormat;
+        }
     }
     $item['scan_service'] = catalog_file_scan_service_for_store($catalog, $item);
     $extras['scan_service'] = (string) $item['scan_service'];

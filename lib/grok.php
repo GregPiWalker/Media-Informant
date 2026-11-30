@@ -721,6 +721,43 @@ function grok_verbose_log(string $message): void
     app_log('grok', $message, [], 'debug');
 }
 
+/**
+ * Text safe to write in the log. Image parts become "[image]" and never include bytes.
+ */
+function grok_message_text(mixed $content): string
+{
+    if (is_string($content)) {
+        return $content;
+    }
+    if (!is_array($content)) {
+        return '';
+    }
+    $text = '';
+    $image = false;
+    foreach ($content as $part) {
+        if (is_string($part)) {
+            $text .= ($text === '' ? '' : ' ') . $part;
+            continue;
+        }
+        if (!is_array($part)) {
+            continue;
+        }
+        $type = (string) ($part['type'] ?? '');
+        if ($type === 'image_url' || $type === 'input_image' || isset($part['image_url'])) {
+            $image = true;
+            continue;
+        }
+        $bit = trim((string) ($part['text'] ?? ''));
+        if ($bit !== '') {
+            $text .= ($text === '' ? '' : ' ') . $bit;
+        }
+    }
+    if ($image) {
+        return $text === '' ? '[image]' : ('[image] ' . $text);
+    }
+    return $text;
+}
+
 function grok_parse_usage($decoded): array
 {
     $empty = [
@@ -791,8 +828,8 @@ function grok_chat(array $messages, string $model, int $maxTokens = 2500): array
     if ($key === '' || !function_exists('curl_init')) {
         return ['ok' => false, 'status' => 0, 'content' => '', 'error' => 'Grok is not configured.', 'usage' => grok_parse_usage(null)];
     }
-    grok_verbose_log('Grok model ' . $model . ' system: ' . (string) ($messages[0]['content'] ?? ''));
-    grok_verbose_log('Grok prompt: ' . (string) ($messages[1]['content'] ?? ''));
+    grok_verbose_log('Grok model ' . $model . ' system: ' . grok_message_text($messages[0]['content'] ?? ''));
+    grok_verbose_log('Grok prompt: ' . grok_message_text($messages[1]['content'] ?? ''));
     if ($maxTokens < 256) {
         $maxTokens = 256;
     }
@@ -839,7 +876,8 @@ function grok_chat(array $messages, string $model, int $maxTokens = 2500): array
     $content = '';
     $usage = grok_parse_usage(is_array($decoded) ? $decoded : null);
     if (is_array($decoded)) {
-        $content = (string) ($decoded['choices'][0]['message']['content'] ?? $decoded['output_text'] ?? '');
+        $rawContent = $decoded['choices'][0]['message']['content'] ?? $decoded['output_text'] ?? '';
+        $content = is_string($rawContent) ? $rawContent : grok_message_text($rawContent);
         $apiErr = $decoded['error']['message'] ?? $decoded['error'] ?? null;
         if ($status !== 200) {
             $msg = is_string($apiErr) ? $apiErr : ('HTTP ' . $status);
@@ -851,6 +889,130 @@ function grok_chat(array $messages, string $model, int $maxTokens = 2500): array
 
     grok_verbose_log('Grok response (HTTP ' . $status . '): ' . ($content !== '' ? $content : '(empty)'));
     return ['ok' => true, 'status' => $status, 'content' => $content, 'error' => '', 'model' => $model, 'usage' => $usage];
+}
+
+function grok_disc_prompt(): string
+{
+    return "You identify a commercial home-video disc from a photo of the front or the back of its case.\n"
+        . "Reply with JSON only, no markdown, in this shape:\n"
+        . "{\"candidates\":[{\"title\":\"\",\"year\":null,\"format\":\"\"}]}\n"
+        . "candidates is an empty array when the photo is not a video disc case.\n"
+        . "title is the film or series name printed on the case, without edition slogans.\n"
+        . "year is a four-digit release year printed on the case, or null when no year is visible.\n"
+        . "format lists only traits the packaging itself shows, as a short comma-separated string.\n"
+        . "Use these spellings when they apply: 3D, 4K, UHD, 1080p, Blu-ray, DVD.\n"
+        . "Omit a trait that is not visible. Leave format as an empty string when none of those traits are visible.\n"
+        . "Put the best reading first. At most 4 candidates.\n"
+        . "Include an alternate only when the title or year is genuinely ambiguous.";
+}
+
+/**
+ * @return list<array{title:string, year:?int, format:string}>
+ */
+function grok_disc_candidates_from_content(string $content): array
+{
+    $content = trim($content);
+    if (str_starts_with($content, '```')) {
+        $content = preg_replace('/^```(?:json)?\s*/i', '', $content) ?? $content;
+        $content = preg_replace('/\s*```$/', '', $content) ?? $content;
+        $content = trim($content);
+    }
+    $decoded = json_decode($content, true);
+    if (!is_array($decoded) && preg_match('/\{[\s\S]*\}/', $content, $match) === 1) {
+        $decoded = json_decode($match[0], true);
+    }
+    $rows = [];
+    if (is_array($decoded) && isset($decoded['candidates']) && is_array($decoded['candidates'])) {
+        $rows = $decoded['candidates'];
+    } elseif (is_array($decoded) && array_is_list($decoded)) {
+        $rows = $decoded;
+    }
+    $out = [];
+    $seen = [];
+    foreach ($rows as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $title = trim((string) ($row['title'] ?? ''));
+        if ($title === '') {
+            continue;
+        }
+        if (strlen($title) > 200) {
+            $title = substr($title, 0, 200);
+        }
+        $year = null;
+        if (isset($row['year']) && is_numeric($row['year'])) {
+            $n = (int) $row['year'];
+            if ($n >= 1870 && $n <= 2100) {
+                $year = $n;
+            }
+        }
+        $format = function_exists('library_disc_format_normalize')
+            ? library_disc_format_normalize((string) ($row['format'] ?? ''))
+            : '';
+        $key = strtolower($title) . '|' . (string) ($year ?? '');
+        if (isset($seen[$key])) {
+            continue;
+        }
+        $seen[$key] = true;
+        $out[] = [
+            'title' => $title,
+            'year' => $year,
+            'format' => $format,
+        ];
+        if (count($out) >= 4) {
+            break;
+        }
+    }
+    return $out;
+}
+
+/**
+ * Read a case photo. The image is sent to chat/completions as an image_url data URL.
+ * The log records "[image]" and never the photo.
+ *
+ * @return array{ok:bool, error:string, candidates:list<array{title:string, year:?int, format:string}>}
+ */
+function grok_identify_disc(string $dataUrl): array
+{
+    $empty = ['ok' => false, 'error' => 'Grok is not configured.', 'candidates' => []];
+    if (!grok_has_key()) {
+        return $empty;
+    }
+    if (preg_match('#^data:image/(?:jpeg|png);base64,#', $dataUrl) !== 1) {
+        return ['ok' => false, 'error' => 'That photo has to be a JPEG or PNG before it can be read.', 'candidates' => []];
+    }
+    $messages = [
+        [
+            'role' => 'user',
+            'content' => [
+                [
+                    'type' => 'image_url',
+                    'image_url' => [
+                        'url' => $dataUrl,
+                        'detail' => 'high',
+                    ],
+                ],
+                [
+                    'type' => 'text',
+                    'text' => grok_disc_prompt(),
+                ],
+            ],
+        ],
+    ];
+    $result = grok_chat_with_fallback($messages, 700);
+    if (empty($result['ok'])) {
+        $error = trim((string) ($result['error'] ?? ''));
+        if ($error === '') {
+            $error = 'Grok could not read that photo.';
+        }
+        return ['ok' => false, 'error' => $error, 'candidates' => []];
+    }
+    return [
+        'ok' => true,
+        'error' => '',
+        'candidates' => grok_disc_candidates_from_content((string) ($result['content'] ?? '')),
+    ];
 }
 
 function grok_chat_with_fallback(array $messages, int $maxTokens = 2500): array
