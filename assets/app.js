@@ -775,7 +775,10 @@
     if (playName) {
       var plays = document.querySelectorAll('[data-kodi-play]');
       var playLabel = 'Play on ' + playName;
-      for (var p = 0; p < plays.length; p++) plays[p].textContent = playLabel;
+      for (var p = 0; p < plays.length; p++) {
+        plays[p].setAttribute('aria-label', playLabel);
+        if (!plays[p].classList.contains('catalog-play-compact')) plays[p].textContent = playLabel;
+      }
       var labeled = document.querySelectorAll('[data-kodi-label]');
       for (var q = 0; q < labeled.length; q++) labeled[q].setAttribute('data-kodi-label', playLabel);
     }
@@ -788,8 +791,10 @@
     if (play.disabled) return;
     var url = play.getAttribute('data-kodi-url') || '';
     var id = play.getAttribute('data-kodi-id') || '';
-    var scope = play.closest('[data-kodi-scope]');
-    var status = scope ? scope.querySelector('[data-kodi-status]') : document.querySelector('[data-kodi-status]');
+    var scope = play.closest('[data-kodi-scope]') || play.closest('[data-quick-sheet]') || play.closest('.detail-stage');
+    var status = scope ? scope.querySelector('[data-kodi-status]') : null;
+    if (!status) status = document.querySelector('[data-catalog-kodi-status]');
+    if (!status) status = document.querySelector('[data-kodi-status]');
     if (!url || !id) return;
     play.disabled = true;
     var statusScoped = '';
@@ -1061,7 +1066,8 @@
         poster_sort: catalog.getAttribute('data-poster-sort') || 'title',
         poster_dir: catalog.getAttribute('data-poster-dir') || 'asc',
         genre_sort: catalog.getAttribute('data-genre-sort') === 'count' ? 'count' : 'alpha',
-        browse: catalog.getAttribute('data-browse') === 'list' ? 'list' : 'poster'
+        browse: catalog.getAttribute('data-browse') === 'list' ? 'list' : 'poster',
+        picture: catalog.getAttribute('data-picture') || 'all'
       });
       try { localStorage.setItem('media_catalog', raw); } catch (e) {}
       document.cookie = 'media_catalog=' + encodeURIComponent(raw) + ';path=/;max-age=31536000;SameSite=Lax';
@@ -1120,13 +1126,24 @@
       return (node.getAttribute('data-sort-' + col) || node.getAttribute('data-sort-title') || '').toString();
     }
 
+    function compareNodes(a, b, col, dir) {
+      var av = sortValue(a, col);
+      var bv = sortValue(b, col);
+      if (col === 'personal' || col === 'format') {
+        var aEmpty = av.charAt(0) === '0';
+        var bEmpty = bv.charAt(0) === '0';
+        if (aEmpty !== bEmpty) return aEmpty ? 1 : -1;
+      }
+      var cmp = av.localeCompare(bv, undefined, { numeric: true, sensitivity: 'base' });
+      if (cmp === 0) cmp = sortValue(a, 'title').localeCompare(sortValue(b, 'title'), undefined, { numeric: true, sensitivity: 'base' });
+      return cmp * dir;
+    }
+
     function applySort() {
       var col = catalog.getAttribute('data-sort') || 'title';
       var dir = catalog.getAttribute('data-dir') === 'desc' ? -1 : 1;
       function bySort(a, b) {
-        var cmp = sortValue(a, col).localeCompare(sortValue(b, col), undefined, { numeric: true, sensitivity: 'base' });
-        if (cmp === 0) cmp = sortValue(a, 'title').localeCompare(sortValue(b, 'title'), undefined, { numeric: true, sensitivity: 'base' });
-        return cmp * dir;
+        return compareNodes(a, b, col, dir);
       }
       var body = catalog.querySelector('[data-list-body]');
       if (body) {
@@ -1162,9 +1179,7 @@
       var dir = catalog.getAttribute('data-poster-dir') === 'desc' ? -1 : 1;
       var cards = Array.prototype.slice.call(grid.querySelectorAll('[data-card]'));
       cards.sort(function (a, b) {
-        var cmp = sortValue(a, col).localeCompare(sortValue(b, col), undefined, { numeric: true, sensitivity: 'base' });
-        if (cmp === 0) cmp = sortValue(a, 'title').localeCompare(sortValue(b, 'title'), undefined, { numeric: true, sensitivity: 'base' });
-        return cmp * dir;
+        return compareNodes(a, b, col, dir);
       });
       rebuildPosterBuckets(grid, cards);
     }
@@ -1350,9 +1365,23 @@
       return !!watchSet.no;
     }
 
+    function pictureAllowed(el) {
+      var mode = catalog.getAttribute('data-picture') || 'all';
+      if (!mode || mode === 'all') return true;
+      var raw = el.getAttribute('data-picture');
+      if (raw == null || raw === '') raw = 'flat';
+      var parts = raw.replace(/^\s+|\s+$/g, '').split(/\s+/);
+      var i;
+      for (i = 0; i < parts.length; i += 1) {
+        if (parts[i] === mode) return true;
+      }
+      return false;
+    }
+
     function rowAllowed(el) {
       ensureAllow();
-      return kindAllowed(el) && categoryAllowed(el) && watchAllowed(el);
+      if (el.hasAttribute('data-continue') && el.getAttribute('data-watched') !== 'yes') return false;
+      return kindAllowed(el) && categoryAllowed(el) && watchAllowed(el) && pictureAllowed(el);
     }
 
     function tokenHit(raw, set) {
@@ -1367,7 +1396,7 @@
 
     function genreCardAllowed(card) {
       ensureAllow();
-      return tokenHit(card.getAttribute('data-kinds'), kindSet) && tokenHit(card.getAttribute('data-categories'), catSet);
+      return tokenHit(card.getAttribute('data-kinds'), kindSet) && tokenHit(card.getAttribute('data-categories'), catSet) && pictureAllowed(card);
     }
 
     function searchQuery() {
@@ -1547,15 +1576,35 @@
         }
       }
       syncPosterBuckets();
+      syncContinueRail();
+      var continueCards = catalog.querySelectorAll('[data-continue]');
+      var ci;
+      for (ci = 0; ci < continueCards.length; ci += 1) {
+        if (!continueCards[ci].hidden) visible += 1;
+      }
       scheduleSections();
       var empty = document.querySelector('[data-search-empty]');
       if (empty) {
         var watchParts = (catalog.getAttribute('data-watched') || 'yes no').trim().split(/\s+/);
         var watchNarrowed = watchParts.indexOf('yes') === -1 || watchParts.indexOf('no') === -1;
-        var showEmpty = visible === 0 && (query || (catalog.getAttribute('data-kinds') || '') === '' || watchNarrowed || (view === 'genre' && catalog.querySelector('[data-genre-card]')));
+        var pictureMode = catalog.getAttribute('data-picture') || 'all';
+        var pictureNarrowed = pictureMode !== '' && pictureMode !== 'all';
+        var showEmpty = visible === 0 && (query || (catalog.getAttribute('data-kinds') || '') === '' || watchNarrowed || pictureNarrowed || (view === 'genre' && catalog.querySelector('[data-genre-card]')));
         empty.hidden = !showEmpty;
         if (showEmpty) empty.textContent = query ? 'No titles match that search.' : 'No titles match that filter.';
       }
+    }
+
+    function syncContinueRail() {
+      var rail = catalog.querySelector('[data-continue-rail]');
+      if (!rail) return;
+      var cards = rail.querySelectorAll('[data-continue]');
+      var any = false;
+      var i;
+      for (i = 0; i < cards.length; i += 1) {
+        if (!cards[i].hidden) any = true;
+      }
+      rail.hidden = !any;
     }
 
     catalog.querySelectorAll('[data-catalog-view]').forEach(function (btn) {
@@ -1642,6 +1691,27 @@
       });
       cards.forEach(function (card) { grid.appendChild(card); });
     }
+
+    function syncPictureFilter() {
+      var mode = catalog.getAttribute('data-picture') || 'all';
+      catalog.querySelectorAll('[data-picture-filter]').forEach(function (btn) {
+        var on = btn.getAttribute('data-picture-filter') === mode;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
+    }
+
+    catalog.querySelectorAll('[data-picture-filter]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var mode = btn.getAttribute('data-picture-filter') || 'all';
+        var allowed = { all: true, '3d': true, flat: true, '4k': true, uhd: true, '1080p': true, bluray: true, dvd: true };
+        if (!allowed[mode]) mode = 'all';
+        catalog.setAttribute('data-picture', mode);
+        syncPictureFilter();
+        catalogSave();
+        applySearch();
+      });
+    });
 
     catalog.querySelectorAll('[data-genre-sort]').forEach(function (btn) {
       btn.addEventListener('click', function () {
@@ -1941,21 +2011,47 @@
     }
 
     if (colPanel && listHead) {
+      var clearingHeaderSelection = false;
+
+      function clearHeaderSelection() {
+        if (clearingHeaderSelection || !window.getSelection) return;
+        var sel = window.getSelection();
+        if (!sel || !sel.anchorNode) return;
+        var node = sel.anchorNode;
+        var el = node.nodeType === 1 ? node : node.parentNode;
+        if (!el || !listHead.contains(el)) return;
+        clearingHeaderSelection = true;
+        try {
+          if (sel.removeAllRanges) sel.removeAllRanges();
+          else if (sel.empty) sel.empty();
+        } finally {
+          clearingHeaderSelection = false;
+        }
+      }
+
+      listHead.addEventListener('selectstart', function (event) {
+        event.preventDefault();
+      });
+      document.addEventListener('selectionchange', clearHeaderSelection);
       listHead.addEventListener('contextmenu', function (event) {
         event.preventDefault();
+        clearHeaderSelection();
         openColPanel(event.clientX, event.clientY);
       });
       listHead.addEventListener('touchstart', function (event) {
         if (!event.touches || !event.touches[0]) return;
         var touch = event.touches[0];
         colOpenedByPress = false;
+        clearHeaderSelection();
         colPressTimer = window.setTimeout(function () {
           colOpenedByPress = true;
+          clearHeaderSelection();
           openColPanel(touch.clientX, touch.clientY);
         }, 520);
       }, { passive: true });
       listHead.addEventListener('touchend', function (event) {
         window.clearTimeout(colPressTimer);
+        clearHeaderSelection();
         if (colOpenedByPress) {
           event.preventDefault();
         }
@@ -1965,6 +2061,7 @@
       }, { passive: true });
       listHead.addEventListener('touchcancel', function () {
         window.clearTimeout(colPressTimer);
+        clearHeaderSelection();
       });
       listHead.addEventListener('click', function (event) {
         if (!colOpenedByPress) return;
@@ -2471,10 +2568,31 @@
       watch.textContent = card.getAttribute('data-watched') === 'yes' ? 'Mark unwatched' : 'Mark watched';
     }
 
+    function clearContinueFor(idsRaw) {
+      var ids = (idsRaw || '').split(/\s+/);
+      var cards = catalog.querySelectorAll('[data-continue]');
+      var i;
+      var c;
+      var parts;
+      var p;
+      for (i = 0; i < cards.length; i += 1) {
+        c = cards[i];
+        parts = (c.getAttribute('data-watch-ids') || '').split(/\s+/);
+        for (p = 0; p < parts.length; p += 1) {
+          if (parts[p] && ids.indexOf(parts[p]) !== -1) {
+            c.setAttribute('data-watched', 'no');
+            c._watchState = 'no';
+            break;
+          }
+        }
+      }
+    }
+
     function applyWatchState(card, state) {
       var next = state === 'yes' ? 'yes' : 'no';
       card.setAttribute('data-watched', next);
       card._watchState = next;
+      if (next === 'no') clearContinueFor(card.getAttribute('data-watch-ids') || '');
       allowKey = null;
       applySearch();
       syncQuickWatch(card);
@@ -2561,6 +2679,8 @@
     catalog.addEventListener('pointerdown', function (event) {
       var card = event.target.closest('[data-quick]');
       if (!card || !catalog.contains(card)) return;
+      var pressed = event.target.closest('button, a');
+      if (pressed && pressed !== card) return;
       if (event.button != null && event.button !== 0) return;
       card._holdFired = false;
       card._holdMoved = false;
@@ -2599,6 +2719,8 @@
     catalog.addEventListener('contextmenu', function (event) {
       var card = event.target.closest('[data-quick]');
       if (!card || !catalog.contains(card)) return;
+      var pressed = event.target.closest('button, a');
+      if (pressed && pressed !== card) return;
       event.preventDefault();
       if (card._holdTimer) {
         window.clearTimeout(card._holdTimer);
@@ -2624,6 +2746,9 @@
       }
       var card = event.target.closest('[data-quick]');
       if (!card || !catalog.contains(card)) return;
+      if (event.target.closest('[data-kodi-play]')) return;
+      var innerLink = event.target.closest('a');
+      if (innerLink && innerLink !== card) return;
       if (card._holdFired || card._holdMoved) {
         event.preventDefault();
         card._holdFired = false;
@@ -2681,7 +2806,7 @@
               box.checked = cats.indexOf(box.getAttribute('data-category-filter')) !== -1;
             });
           }
-          if (parsed.poster_sort === 'title' || parsed.poster_sort === 'year' || parsed.poster_sort === 'rating' || parsed.poster_sort === 'added') {
+          if (parsed.poster_sort === 'title' || parsed.poster_sort === 'year' || parsed.poster_sort === 'rating' || parsed.poster_sort === 'added' || parsed.poster_sort === 'personal' || parsed.poster_sort === 'format') {
             catalog.setAttribute('data-poster-sort', parsed.poster_sort);
           }
           if (parsed.poster_dir === 'asc' || parsed.poster_dir === 'desc') {
@@ -2693,6 +2818,8 @@
           if (parsed.browse === 'list' || parsed.browse === 'poster') {
             catalog.setAttribute('data-browse', parsed.browse);
           }
+          var pictureOk = { all: true, '3d': true, flat: true, '4k': true, uhd: true, '1080p': true, bluray: true, dvd: true };
+          if (pictureOk[parsed.picture]) catalog.setAttribute('data-picture', parsed.picture);
           syncWatchMode();
           if (!genreFocusNow) {
             var nextView = catalog.getAttribute('data-view') || 'poster';
@@ -2709,6 +2836,7 @@
     catalog.setAttribute('data-watched', 'yes no');
     allowKey = null;
     syncPosterSort();
+    syncPictureFilter();
     syncWatchMode();
     syncGenreSort();
     syncGenreLinks();

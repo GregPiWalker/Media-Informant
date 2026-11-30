@@ -14,6 +14,16 @@ function kodi_hosts(): array
     return is_array($rows) ? $rows : [];
 }
 
+function kodi_play_label(): string
+{
+    $host = kodi_selected_host();
+    $name = is_array($host) ? trim((string) ($host['name'] ?? '')) : '';
+    if ($name === '' && is_array($host)) {
+        $name = trim((string) ($host['host'] ?? ''));
+    }
+    return $name !== '' ? 'Play on ' . $name : 'Play on Kodi';
+}
+
 function kodi_enabled(): bool
 {
     foreach (kodi_hosts() as $host) {

@@ -98,7 +98,58 @@ function catalog_sort_attrs(CatalogRecord $record): string
     foreach ($record->sortKeys as $key => $val) {
         $out .= ' data-sort-' . h((string) $key) . '="' . h($val) . '"';
     }
-    return $out;
+    $picture = $record->picture !== '' ? $record->picture : 'flat';
+    return $out . ' data-picture="' . h($picture) . '"';
+}
+
+function catalog_personal_html(?int $rating, bool $inline = false): string
+{
+    if ($rating === null || $rating < 1) {
+        return '';
+    }
+    $n = min(5, $rating);
+    $stars = str_repeat('★', $n) . str_repeat('☆', 5 - $n);
+    $class = $inline ? 'personal-badge personal-inline' : 'personal-badge';
+    return '<span class="' . $class . '" aria-label="Your rating ' . $n . ' of 5">' . $stars . '</span>';
+}
+
+function catalog_list_meta_cells(CatalogRecord $record, ?string $formatLabel = null, ?int $personal = null): void
+{
+    $format = $formatLabel ?? (string) ($record->cells['format'] ?? '—');
+    if ($format === '') {
+        $format = '—';
+    }
+    $stars = $personal ?? $record->personalRating;
+    $personalHtml = catalog_personal_html($stars);
+    if ($personalHtml === '') {
+        $personalHtml = '—';
+    }
+    echo '<td data-col="year">' . h((string) ($record->cells['year'] ?? '')) . '</td>';
+    echo '<td data-col="status">' . h((string) ($record->cells['status'] ?? '')) . '</td>';
+    echo '<td data-col="genres">' . catalog_genre_cell($record) . '</td>';
+    echo '<td data-col="format">' . h($format) . '</td>';
+    echo '<td data-col="personal">' . $personalHtml . '</td>';
+}
+
+function catalog_list_blank_meta(): void
+{
+    echo '<td data-col="year"></td><td data-col="status"></td><td data-col="genres"></td><td data-col="format"></td><td data-col="personal"></td>';
+}
+
+function catalog_play_button(string $id, bool $full = false): string
+{
+    if ($id === '' || preg_match('/^[a-f0-9]{16}$/', $id) !== 1) {
+        return '';
+    }
+    if (!function_exists('kodi_enabled') || !kodi_enabled()) {
+        return '';
+    }
+    $label = function_exists('kodi_play_label') ? kodi_play_label() : 'Play on Kodi';
+    $text = $full ? $label : 'Play';
+    $url = app_href('video/play-kodi.php');
+    $class = 'btn btn-ghost catalog-row-play' . ($full ? '' : ' catalog-play-compact');
+    return '<button type="button" class="' . $class . '" data-kodi-play data-kodi-id="'
+        . h($id) . '" data-kodi-url="' . h($url) . '" aria-label="' . h($label) . '">' . h($text) . '</button>';
 }
 
 /** @param array<string, string> $keys */
@@ -179,7 +230,7 @@ function catalog_render_list_folder(array $entry): void
     $search = (string) ($entry['search'] ?? '');
     $sortKeys = is_array($entry['sortKeys'] ?? null) ? $entry['sortKeys'] : [];
     ?>
-    <tr class="catalog-season" data-group="<?= h($id) ?>" data-kind="movie" data-category="<?= h($category) ?>" data-search="<?= h($search) ?>"<?= catalog_sort_attr_map($sortKeys) ?>>
+    <tr class="catalog-season" data-group="<?= h($id) ?>" data-kind="movie" data-category="<?= h($category) ?>" data-search="<?= h($search) ?>" data-picture="<?= h((string) ($entry['picture'] ?? 'flat')) ?>"<?= catalog_sort_attr_map($sortKeys) ?>>
       <td data-col="poster"></td>
       <td data-col="title">
         <div class="catalog-folder-head">
@@ -192,9 +243,7 @@ function catalog_render_list_folder(array $entry): void
           </a>
         </div>
       </td>
-      <td data-col="year"></td>
-      <td data-col="status"></td>
-      <td data-col="genres"></td>
+      <?php catalog_list_blank_meta(); ?>
     </tr>
     <?php
 }
@@ -210,7 +259,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
         $label = $head->seriesTitle !== '' ? $head->seriesTitle : $head->title;
         $count = count($partMembers);
         ?>
-    <tr class="catalog-episode" hidden data-nest="1" data-group="<?= h($group->id) ?>" data-parent="<?= h($parentId) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+    <tr class="catalog-episode" hidden data-nest="1" data-group="<?= h($group->id) ?>" data-parent="<?= h($parentId) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_sort_attrs($group) ?>>
       <td data-col="poster"></td>
       <td data-col="title">
         <div class="catalog-group-cell">
@@ -224,9 +273,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
           </a>
         </div>
       </td>
-      <td data-col="year"><?= h($head->cells['year']) ?></td>
-      <td data-col="status"><?= h($head->cells['status']) ?></td>
-      <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
+      <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
     </tr>
         <?php
         ob_start();
@@ -239,11 +286,11 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
         <div class="catalog-group-cell">
           <?= catalog_thumb_button($record, 'sm', $partName, '', 'catalog-inline-poster') ?>
           <a class="catalog-row-link catalog-row-title" href="<?= h(app_href('video/' . catalog_group_href($group))) ?>"><?= h($partName) ?></a>
+          <?= catalog_personal_html($record->personalRating, true) ?>
+          <?= catalog_play_button(catalog_record_play_id($record)) ?>
         </div>
       </td>
-      <td data-col="year"><?= h($record->cells['year']) ?></td>
-      <td data-col="status"><?= h($record->cells['status']) ?></td>
-      <td data-col="genres"><?= catalog_genre_cell($record) ?></td>
+      <?php catalog_list_meta_cells($record); ?>
     </tr>
         <?php endforeach;
         catalog_list_stash($group->id, (string) ob_get_clean());
@@ -258,11 +305,11 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
           <a class="catalog-row-link" href="<?= h($head->href) ?>">
             <span class="catalog-row-title"><?= h($head->title) ?></span>
           </a>
+          <?= catalog_personal_html($head->personalRating, true) ?>
+          <?= catalog_play_button(catalog_record_play_id($head)) ?>
         </div>
       </td>
-      <td data-col="year"><?= h($head->cells['year']) ?></td>
-      <td data-col="status"><?= h($head->cells['status']) ?></td>
-      <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
+      <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
     </tr>
     <?php
 }
@@ -302,6 +349,10 @@ $posterChoices = [
     ['rating', 'asc', 'Rating low'],
     ['added', 'desc', 'Date added newest'],
     ['added', 'asc', 'Date added oldest'],
+    ['personal', 'desc', 'Your rating high'],
+    ['personal', 'asc', 'Your rating low'],
+    ['format', 'asc', 'Format A–Z'],
+    ['format', 'desc', 'Format Z–A'],
 ];
 ?>
 <main class="page">
@@ -333,7 +384,7 @@ $posterChoices = [
     .catalog:not([data-categories~="<?= h($catId) ?>"]) [data-category="<?= h($catId) ?>"] { display: none !important; }
     <?php endforeach; ?>
   </style>
-  <div class="catalog" data-catalog data-view="<?= h($view) ?>" data-view-rendered="<?= h($view) ?>" data-cols="<?= h($prefs->colsAttr()) ?>" data-sort="<?= h($prefs->sort) ?>" data-dir="<?= h($prefs->dir) ?>" data-poster-sort="<?= h($prefs->posterSort) ?>" data-poster-dir="<?= h($prefs->posterDir) ?>" data-genre-sort="<?= h($prefs->genreSort) ?>" data-browse="<?= h($prefs->browse === 'list' ? 'list' : 'poster') ?>"<?php if ($genreFocus !== ''): ?> data-genre="<?= h($genreFocus) ?>"<?php endif; ?> data-kinds="<?= h($prefs->kindsAttr()) ?>" data-categories="<?= h($prefs->categoriesAttr()) ?>" data-watched="yes no" data-kodi="<?= $kodiOn ? '1' : '0' ?>" data-watch-url="<?= h(app_href('video/watch.php')) ?>">
+  <div class="catalog" data-catalog data-view="<?= h($view) ?>" data-view-rendered="<?= h($view) ?>" data-cols="<?= h($prefs->colsAttr()) ?>" data-sort="<?= h($prefs->sort) ?>" data-dir="<?= h($prefs->dir) ?>" data-poster-sort="<?= h($prefs->posterSort) ?>" data-poster-dir="<?= h($prefs->posterDir) ?>" data-genre-sort="<?= h($prefs->genreSort) ?>" data-browse="<?= h($prefs->browse === 'list' ? 'list' : 'poster') ?>"<?php if ($genreFocus !== ''): ?> data-genre="<?= h($genreFocus) ?>"<?php endif; ?> data-kinds="<?= h($prefs->kindsAttr()) ?>" data-categories="<?= h($prefs->categoriesAttr()) ?>" data-picture="<?= h($prefs->picture) ?>" data-watched="yes no" data-kodi="<?= $kodiOn ? '1' : '0' ?>" data-watch-url="<?= h(app_href('video/watch.php')) ?>">
     <?php if (!empty($unscannedRoots)): ?>
     <div class="catalog-scan-hint">
       <p class="form-banner" role="status">
@@ -381,6 +432,27 @@ $posterChoices = [
         <button type="button" class="kind-chip<?= $prefs->genreSort === 'count' ? ' is-active' : '' ?>" data-genre-sort="count" aria-pressed="<?= $prefs->genreSort === 'count' ? 'true' : 'false' ?>">Most titles</button>
         <?php endif; ?>
       </div>
+      <?php
+      $pictureFilters = ['all', '3d', 'flat'];
+      foreach (catalog_picture_filters_present($groups) as $pictureToken) {
+          if (!in_array($pictureToken, $pictureFilters, true)) {
+              $pictureFilters[] = $pictureToken;
+          }
+      }
+      if (!in_array($prefs->picture, $pictureFilters, true)) {
+          $pictureFilters[] = $prefs->picture;
+      }
+      ?>
+      <?php if (!empty($kodiOn)): ?>
+      <p class="form-banner catalog-kodi-status" data-catalog-kodi-status hidden role="status"></p>
+      <?php endif; ?>
+      <div class="kind-filter" role="group" aria-label="Picture format">
+        <?php foreach ($pictureFilters as $pictureToken):
+            $pictureOn = $prefs->picture === $pictureToken;
+            ?>
+        <button type="button" class="kind-chip<?= $pictureOn ? ' is-active' : '' ?>" data-picture-filter="<?= h($pictureToken) ?>" aria-pressed="<?= $pictureOn ? 'true' : 'false' ?>"><?= h(catalog_picture_filter_label($pictureToken)) ?></button>
+        <?php endforeach; ?>
+      </div>
       <?php if ($categoryList !== [] || !empty($categoryHasNone)): ?>
       <div class="kind-filter" role="group" aria-label="Filter by category">
         <?php foreach ($categoryList as $category):
@@ -425,6 +497,43 @@ $posterChoices = [
     <?php if ($groups === []): ?>
     <p class="hint genre-hint">No titles in <?= h($genreFocus) ?>.</p>
     <?php endif; ?>
+    <?php endif; ?>
+    <?php
+    $continueRows = ($view === 'list' || $view === 'poster') ? catalog_continue_entries($groups) : [];
+    if ($continueRows !== []):
+    ?>
+    <section class="continue-watching" data-continue-rail aria-label="Continue watching">
+      <h2>Continue watching</h2>
+      <div class="continue-row">
+        <?php foreach ($continueRows as $continueRow):
+            $continueHref = app_href('video/' . (string) $continueRow['href']);
+            $continueTitle = (string) $continueRow['title'];
+            $continueSub = (string) ($continueRow['sub'] ?? '');
+            $continuePoster = (string) ($continueRow['poster'] ?? '');
+            $continuePlay = (string) ($continueRow['play_id'] ?? '');
+            $continueWatch = (string) ($continueRow['watch_id'] ?? '');
+            $continueWhen = function_exists('format_watched_at') ? format_watched_at((int) $continueRow['watched_at']) : '';
+            ?>
+        <article class="continue-card" data-continue data-card data-quick data-kind="<?= h((string) $continueRow['kind']) ?>" data-category="<?= h((string) $continueRow['category']) ?>" data-picture="<?= h((string) $continueRow['picture']) ?>" data-search="<?= h((string) $continueRow['search']) ?>" data-watched="yes" data-watch-ids="<?= h($continueWatch) ?>" data-quick-title="<?= h($continueTitle) ?>" data-quick-year="<?= h((string) $continueRow['year']) ?>" data-quick-blurb="<?= h((string) $continueRow['blurb']) ?>" data-quick-play="<?= h($continuePlay) ?>" data-quick-href="<?= h($continueHref) ?>">
+          <a class="continue-link" href="<?= h($continueHref) ?>">
+            <?php if ($continuePoster !== ''): ?>
+            <img src="<?= h($continuePoster) ?>" alt="" width="92" height="138" loading="lazy" decoding="async">
+            <?php else: ?>
+            <span class="continue-fallback" aria-hidden="true"><?= h(initial($continueTitle)) ?></span>
+            <?php endif; ?>
+            <span class="continue-title"><?= h($continueTitle) ?></span>
+            <?php if ($continueSub !== ''): ?>
+            <span class="continue-sub"><?= h($continueSub) ?></span>
+            <?php endif; ?>
+          </a>
+          <?php if ($continueWhen !== ''): ?>
+          <p class="continue-when"><?= h($continueWhen) ?></p>
+          <?php endif; ?>
+          <?= catalog_play_button($continuePlay, true) ?>
+        </article>
+        <?php endforeach; ?>
+      </div>
+    </section>
     <?php endif; ?>
     <p class="empty-search" hidden data-search-empty>No titles match that search.</p>
 
@@ -483,7 +592,7 @@ $posterChoices = [
                 }
                 ?>
             <?php if ($partMovie): ?>
-            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_sort_attrs($group) ?>>
               <td data-col="poster"><?= catalog_thumb_button($head, 'sm', $head->seriesTitle !== '' ? $head->seriesTitle : $head->title, count($partMembers) . ' parts') ?></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -494,11 +603,11 @@ $posterChoices = [
                     <span class="catalog-row-title"><?= h($head->seriesTitle !== '' ? $head->seriesTitle : $head->title) ?></span>
                     <span class="episode-count"><?= count($partMembers) ?> <?= count($partMembers) === 1 ? 'part' : 'parts' ?></span>
                   </a>
+                  <?= catalog_personal_html(catalog_group_best_personal($group), true) ?>
+                  <?= catalog_play_button((string) catalog_group_facts($group)['play_id']) ?>
                 </div>
               </td>
-              <td data-col="year"><?= h($head->cells['year']) ?></td>
-              <td data-col="status"><?= h($head->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
+              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
             </tr>
             <?php
             ob_start();
@@ -511,17 +620,17 @@ $posterChoices = [
                 <div class="catalog-group-cell">
                   <?= catalog_thumb_button($record, 'sm', $partName, '', 'catalog-inline-poster') ?>
                   <a class="catalog-row-link catalog-row-title" href="<?= h(app_href('video/' . catalog_group_href($group))) ?>"><?= h($partName) ?></a>
+                  <?= catalog_personal_html($record->personalRating, true) ?>
+                  <?= catalog_play_button(catalog_record_play_id($record)) ?>
                 </div>
               </td>
-              <td data-col="year"><?= h($record->cells['year']) ?></td>
-              <td data-col="status"><?= h($record->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($record) ?></td>
+              <?php catalog_list_meta_cells($record); ?>
             </tr>
             <?php endforeach;
             catalog_list_stash($group->id, (string) ob_get_clean());
             ?>
             <?php elseif ($series): ?>
-            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+            <tr class="catalog-group" data-group="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_sort_attrs($group) ?>>
               <td data-col="poster"><?= catalog_thumb_button($head, 'sm', $head->seriesTitle, ((int) $epCount) . ' ' . ($epCount === 1 ? 'episode' : 'episodes')) ?></td>
               <td data-col="title">
                 <div class="catalog-group-cell">
@@ -532,11 +641,11 @@ $posterChoices = [
                     <span class="catalog-row-title"><?= h($head->seriesTitle) ?></span>
                     <span class="episode-count"><?= (int) $epCount ?> <?= $epCount === 1 ? 'episode' : 'episodes' ?></span>
                   </a>
+                  <?= catalog_personal_html(catalog_group_best_personal($group), true) ?>
+                  <?= catalog_play_button((string) catalog_group_facts($group)['play_id']) ?>
                 </div>
               </td>
-              <td data-col="year"><?= h($head->cells['year']) ?></td>
-              <td data-col="status"><?= h($head->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
+              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
             </tr>
             <?php
             ob_start();
@@ -544,9 +653,16 @@ $posterChoices = [
                 $seasonClusters = $seasonGroup['clusters'];
                 $seasonCount = count($seasonClusters);
                 $seasonSearch = [];
+                $seasonPicture = [];
                 foreach ($seasonClusters as $seasonCluster) {
                     foreach ($seasonCluster['parts'] as $seasonPart) {
                         $seasonSearch[] = $seasonPart->search;
+                        $pictureBits = $seasonPart->picture === '' ? [] : explode(' ', $seasonPart->picture);
+                        foreach ($pictureBits as $pictureToken) {
+                            if ($pictureToken !== '') {
+                                $seasonPicture[$pictureToken] = true;
+                            }
+                        }
                     }
                 }
                 // These clusters are the Series/Season folders, so there is no separate season row.
@@ -554,7 +670,7 @@ $posterChoices = [
                 $clusterParent = $directFolders ? $group->id : $seasonGroup['id'];
                 if (!$directFolders):
                 ?>
-            <tr class="catalog-season" hidden data-nest="1" data-group="<?= h($seasonGroup['id']) ?>" data-parent="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h(implode(' ', $seasonSearch)) ?>"<?= catalog_source_attr($head) ?>>
+            <tr class="catalog-season" hidden data-nest="1" data-group="<?= h($seasonGroup['id']) ?>" data-parent="<?= h($group->id) ?>" data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h(implode(' ', $seasonSearch)) ?>" data-picture="<?= h(catalog_picture_token_list($seasonPicture)) ?>"<?= catalog_source_attr($head) ?>>
               <td data-col="poster"></td>
               <td data-col="title">
                 <button type="button" class="expand-btn" data-expand="<?= h($seasonGroup['id']) ?>" aria-expanded="false" aria-label="Show <?= h($seasonGroup['label']) ?>">
@@ -563,9 +679,7 @@ $posterChoices = [
                   <span class="episode-count"><?= (int) $seasonCount ?> <?= $seasonCount === 1 ? 'episode' : 'episodes' ?></span>
                 </button>
               </td>
-              <td data-col="year"></td>
-              <td data-col="status"></td>
-              <td data-col="genres"></td>
+              <?php catalog_list_blank_meta(); ?>
             </tr>
             <?php endif;
             if (!$directFolders) {
@@ -617,9 +731,7 @@ $posterChoices = [
                   <?php endif; ?>
                 </div>
               </td>
-              <td data-col="year"><?= h($first->cells['year']) ?></td>
-              <td data-col="status"><?= h($first->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($first) ?></td>
+              <?php catalog_list_meta_cells($first); ?>
             </tr>
             <?php
             ob_start();
@@ -632,11 +744,11 @@ $posterChoices = [
                 <div class="catalog-group-cell">
                   <?= catalog_thumb_button($record, 'sm', $partName, '', 'catalog-inline-poster') ?>
                   <a class="catalog-row-link catalog-row-title" href="<?= h(app_href('video/' . ($namedParts ? $epHref : catalog_file_href_from_group($record, $group->id)))) ?>"><?= h($partName) ?></a>
+                  <?= catalog_personal_html($record->personalRating, true) ?>
+                  <?= catalog_play_button(catalog_record_play_id($record)) ?>
                 </div>
               </td>
-              <td data-col="year"><?= h($record->cells['year']) ?></td>
-              <td data-col="status"><?= h($record->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($record) ?></td>
+              <?php catalog_list_meta_cells($record); ?>
             </tr>
             <?php endforeach;
             catalog_list_stash((string) $cluster['id'], (string) ob_get_clean());
@@ -655,11 +767,11 @@ $posterChoices = [
                     <?php endif; ?>
                     <span class="catalog-row-title"><?= h($cluster['label']) ?></span>
                   </a>
+                  <?= catalog_personal_html($first->personalRating, true) ?>
+                  <?= catalog_play_button(catalog_record_play_id($first)) ?>
                 </div>
               </td>
-              <td data-col="year"><?= h($first->cells['year']) ?></td>
-              <td data-col="status"><?= h($first->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($first) ?></td>
+              <?php catalog_list_meta_cells($first); ?>
             </tr>
             <?php endif; ?>
             <?php endforeach;
@@ -670,16 +782,18 @@ $posterChoices = [
             catalog_list_stash($group->id, (string) ob_get_clean());
             ?>
             <?php else: ?>
-            <tr data-card data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_sort_attrs($head) ?>>
+            <tr data-card data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($head->search) ?>"<?= catalog_source_attr($head) ?><?= catalog_watch_attr($head) ?><?= catalog_group_sort_attrs($group) ?>>
               <td data-col="poster">
                 <?= catalog_thumb_button($head, 'sm', $head->title) ?>
               </td>
               <td data-col="title">
-                <a class="catalog-row-link catalog-row-title" href="<?= h($head->href) ?>"><?= h($head->title) ?></a>
+                <div class="catalog-group-cell">
+                  <a class="catalog-row-link catalog-row-title" href="<?= h($head->href) ?>"><?= h($head->title) ?></a>
+                  <?= catalog_personal_html($head->personalRating, true) ?>
+                  <?= catalog_play_button(catalog_record_play_id($head)) ?>
+                </div>
               </td>
-              <td data-col="year"><?= h($head->cells['year']) ?></td>
-              <td data-col="status"><?= h($head->cells['status']) ?></td>
-              <td data-col="genres"><?= catalog_genre_cell($head) ?></td>
+              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
             </tr>
             <?php endif; ?>
             <?php endforeach; ?>
@@ -707,7 +821,7 @@ $posterChoices = [
                 ?>
         <h2 class="poster-bucket" data-poster-bucket><?= h($bucket) ?></h2>
             <?php endif; ?>
-        <a class="card" href="<?= h($cardHref) ?>" data-card data-quick data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_card_watch_attr($group) ?><?= catalog_sort_attrs($head) ?> data-sort-rating="<?= h((string) $facts['rating_key']) ?>" data-sort-added="<?= h((string) $facts['added_key']) ?>"<?= catalog_poster_bucket_attrs($group) ?> data-quick-title="<?= h($title) ?>" data-quick-year="<?= h((string) $facts['year']) ?>" data-quick-rating="<?= h((string) $facts['rating_label']) ?>" data-quick-blurb="<?= h((string) $facts['blurb']) ?>" data-quick-play="<?= h((string) $facts['play_id']) ?>" data-watch-ids="<?= h((string) $facts['watch_ids']) ?>" data-quick-seasons="<?= (int) $facts['seasons'] ?>" data-quick-episodes="<?= (int) $facts['episodes'] ?>" data-quick-parts="<?= (int) $facts['parts'] ?>" data-quick-href="<?= h($cardHref) ?>">
+        <a class="card" href="<?= h($cardHref) ?>" data-card data-quick data-kind="<?= h(catalog_filter_kind($head)) ?>" data-category="<?= h(catalog_cat_attr($head)) ?>" data-search="<?= h($group->search()) ?>"<?= catalog_source_attr($head) ?><?= catalog_group_card_watch_attr($group) ?><?= catalog_group_sort_attrs($group) ?> data-sort-rating="<?= h((string) $facts['rating_key']) ?>" data-sort-added="<?= h((string) $facts['added_key']) ?>"<?= catalog_poster_bucket_attrs($group) ?> data-quick-title="<?= h($title) ?>" data-quick-year="<?= h((string) $facts['year']) ?>" data-quick-rating="<?= h((string) $facts['rating_label']) ?>" data-quick-blurb="<?= h((string) $facts['blurb']) ?>" data-quick-play="<?= h((string) $facts['play_id']) ?>" data-watch-ids="<?= h((string) $facts['watch_ids']) ?>" data-quick-seasons="<?= (int) $facts['seasons'] ?>" data-quick-episodes="<?= (int) $facts['episodes'] ?>" data-quick-parts="<?= (int) $facts['parts'] ?>" data-quick-href="<?= h($cardHref) ?>">
           <div class="poster">
             <?php if ($head->poster): ?>
             <img src="<?= h($head->poster) ?>" alt="" width="342" height="513" loading="lazy" decoding="async">
@@ -722,6 +836,9 @@ $posterChoices = [
                 <?= $head->cells['year'] !== '—' ? h($head->cells['year']) : 'Year unknown' ?>
                 <?php if ($badge !== ''): ?>
                 <span class="badge"><?= h($badge) ?></span>
+                <?php endif; ?>
+                <?php if ((int) $facts['personal'] > 0): ?>
+                <?= catalog_personal_html((int) $facts['personal']) ?>
                 <?php endif; ?>
               </p>
             </div>
@@ -747,7 +864,7 @@ $posterChoices = [
             $thumbs = catalog_genre_thumbs($rail);
             $genreHref = $genreBase . '?genre=' . rawurlencode((string) $genre) . '&view=' . $genreBrowse;
             ?>
-        <a class="genre-index-card" href="<?= h($genreHref) ?>" data-genre-card data-genre-name="<?= h((string) $genre) ?>" data-genre-base="<?= h($genreBase) ?>" data-count="<?= count($rail) ?>" data-kinds="<?= h($genreFields['kinds']) ?>" data-categories="<?= h($genreFields['categories']) ?>" data-search="<?= h($genreFields['search']) ?>">
+        <a class="genre-index-card" href="<?= h($genreHref) ?>" data-genre-card data-genre-name="<?= h((string) $genre) ?>" data-genre-base="<?= h($genreBase) ?>" data-count="<?= count($rail) ?>" data-kinds="<?= h($genreFields['kinds']) ?>" data-categories="<?= h($genreFields['categories']) ?>" data-picture="<?= h((string) ($genreFields['picture'] ?? 'flat')) ?>" data-search="<?= h($genreFields['search']) ?>">
           <div class="genre-thumbs" data-n="<?= count($thumbs) ?>">
             <?php foreach ($thumbs as $thumb): ?>
               <?php if ($thumb['poster'] !== ''): ?>

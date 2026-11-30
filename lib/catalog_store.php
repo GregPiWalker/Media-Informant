@@ -213,7 +213,7 @@ function catalog_store_load(string $catalog = 'video'): array
     $sql = 'SELECT f.id AS file_id, f.path AS file_path, f.parsed_title, f.parsed_year, f.size, f.mtime,
             f.state, f.match_source AS file_match_source, f.grok_verified, f.confidence, f.kind AS file_kind,
             i.id AS item_id, i.title AS item_title, i.sort_title, i.year AS item_year, i.tmdb_id, i.tmdb_media_type,
-            i.overview, i.poster_path, i.watched_at, i.notes, i.created_at, i.extras_json, i.grouping, i.parent_id,
+            i.overview, i.poster_path, i.watched_at, i.notes, i.personal_rating, i.created_at, i.extras_json, i.grouping, i.parent_id,
             t.slug AS type_slug,
             p.title AS parent_title, p.grouping AS parent_grouping, p.extras_json AS parent_extras, p.tmdb_id AS parent_tmdb,
             gp.title AS grand_title, gp.grouping AS grand_grouping
@@ -381,6 +381,13 @@ function catalog_hydrate_file(array $row, PDOStatement $candStmt): array
     $notes = $row['notes'] ?? null;
     if (is_string($notes) && trim($notes) !== '') {
         $item['notes'] = str_replace(["\r\n", "\r"], "\n", $notes);
+    }
+    $personal = $row['personal_rating'] ?? null;
+    if (is_numeric($personal)) {
+        $personal = (int) $personal;
+        if ($personal >= 1 && $personal <= 5) {
+            $item['personal_rating'] = $personal;
+        }
     }
     $addedAt = $row['created_at'] ?? null;
     if (is_numeric($addedAt) && (int) $addedAt > 0) {
@@ -1108,7 +1115,7 @@ function catalog_store_find(string $catalog, string $id): ?array
     $sql = 'SELECT f.id AS file_id, f.path AS file_path, f.parsed_title, f.parsed_year, f.size, f.mtime,
             f.state, f.match_source AS file_match_source, f.grok_verified, f.confidence, f.kind AS file_kind,
             i.id AS item_id, i.title AS item_title, i.sort_title, i.year AS item_year, i.tmdb_id, i.tmdb_media_type,
-            i.overview, i.poster_path, i.watched_at, i.notes, i.created_at, i.extras_json, i.grouping, i.parent_id,
+            i.overview, i.poster_path, i.watched_at, i.notes, i.personal_rating, i.created_at, i.extras_json, i.grouping, i.parent_id,
             t.slug AS type_slug,
             p.title AS parent_title, p.grouping AS parent_grouping, p.extras_json AS parent_extras, p.tmdb_id AS parent_tmdb,
             gp.title AS grand_title, gp.grouping AS grand_grouping
@@ -1202,8 +1209,8 @@ function catalog_store_rename_file(string $catalog, string $root, string $oldRel
             return true;
         }
 
-        $copiedItem = $pdo->prepare('INSERT INTO items (id, type_id, parent_id, grouping, title, sort_title, year, tmdb_id, tmdb_media_type, overview, poster_path, extras_json, created_at, updated_at, watched_at, notes)
-            SELECT ?, type_id, parent_id, grouping, title, sort_title, year, tmdb_id, tmdb_media_type, overview, poster_path, ?, created_at, ?, watched_at, notes
+        $copiedItem = $pdo->prepare('INSERT INTO items (id, type_id, parent_id, grouping, title, sort_title, year, tmdb_id, tmdb_media_type, overview, poster_path, extras_json, created_at, updated_at, watched_at, notes, personal_rating)
+            SELECT ?, type_id, parent_id, grouping, title, sort_title, year, tmdb_id, tmdb_media_type, overview, poster_path, ?, created_at, ?, watched_at, notes, personal_rating
             FROM items WHERE id = ?');
         $copiedItem->execute([$newId, $extrasJson, $now, $itemId]);
         $leafItem = $copiedItem->rowCount() > 0 ? $newId : ($itemId !== '' ? $itemId : $newId);
@@ -1382,7 +1389,7 @@ function catalog_notes_normalize(string $raw): ?string
 
 function catalog_touch_item(PDO $pdo, string $column, string $id, int|string|null $value): int
 {
-    if ($column !== 'watched_at' && $column !== 'notes') {
+    if ($column !== 'watched_at' && $column !== 'notes' && $column !== 'personal_rating') {
         return 0;
     }
     $stmt = $pdo->prepare('UPDATE items SET ' . $column . ' = ? WHERE id = ? OR id IN (SELECT item_id FROM files WHERE id = ?)');
@@ -1479,6 +1486,43 @@ function catalog_set_watched_many(string $catalog, array $ids, bool $watched, st
         app_log('title', $message, ['count' => $count, 'catalog' => db_normalize_catalog($catalog)]);
     }
     return $count > 0;
+}
+
+function catalog_save_rating(string $catalog, string $id, ?int $rating, string $label = ''): bool
+{
+    if (preg_match('/^[a-f0-9]{16}$/', $id) !== 1) {
+        return false;
+    }
+    if ($rating !== null && ($rating < 1 || $rating > 5)) {
+        return false;
+    }
+    $pdo = db_open($catalog);
+    if ($pdo === null) {
+        return false;
+    }
+    try {
+        $changed = catalog_touch_item($pdo, 'personal_rating', $id, $rating);
+        if ($changed === 0) {
+            return false;
+        }
+        if (function_exists('app_log')) {
+            $label = trim(preg_replace('/\s+/', ' ', $label) ?? $label);
+            if (strlen($label) > 200) {
+                $label = substr($label, 0, 200);
+            }
+            $message = $rating === null
+                ? ($label !== '' ? 'Cleared personal rating for “' . $label . '”.' : 'Cleared personal rating.')
+                : ($label !== '' ? 'Saved personal rating for “' . $label . '”.' : 'Saved personal rating.');
+            app_log('title', $message, [
+                'id' => $id,
+                'catalog' => db_normalize_catalog($catalog),
+                'rating' => $rating === null ? 'none' : (string) $rating,
+            ]);
+        }
+        return true;
+    } catch (Throwable $e) {
+        return false;
+    }
 }
 
 function catalog_save_notes(string $catalog, string $id, ?string $notes): bool

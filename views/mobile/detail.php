@@ -26,6 +26,7 @@ $sourceAbsent = false;
 $ratingLabel = '';
 $notes = '';
 $watchedLabel = '';
+$personalRating = null;
 $editing = !empty($editing);
 $error = (string) ($error ?? '');
 
@@ -66,6 +67,12 @@ if ($found) {
     if (function_exists('format_watched_at')) {
         $watchedStamp = $item['watched_at'] ?? null;
         $watchedLabel = format_watched_at(is_numeric($watchedStamp) ? (int) $watchedStamp : null);
+    }
+    if (isset($item['personal_rating']) && is_numeric($item['personal_rating'])) {
+        $personalNumber = (int) $item['personal_rating'];
+        if ($personalNumber >= 1 && $personalNumber <= 5) {
+            $personalRating = $personalNumber;
+        }
     }
 
     if (is_array($meta)) {
@@ -439,7 +446,27 @@ render_header(['section' => 'video']);
       <?php endif; ?>
       <?php if ($watchedLabel !== ''): ?>
       <p class="detail-watched"><?= h($watchedLabel) ?></p>
+      <form class="detail-clear-watched" method="post" action="<?= h(app_href('video/title.php?' . $titleQs)) ?>">
+        <input type="hidden" name="id" value="<?= h($itemId) ?>">
+        <?php if ($gkey !== ''): ?><input type="hidden" name="gkey" value="<?= h($gkey) ?>"><?php endif; ?>
+        <input type="hidden" name="action" value="clear_watched">
+        <button type="submit" class="btn btn-ghost">Clear last watched</button>
+      </form>
       <?php endif; ?>
+      <form class="detail-stars" method="post" action="<?= h(app_href('video/title.php?' . $titleQs)) ?>">
+        <input type="hidden" name="id" value="<?= h($itemId) ?>">
+        <?php if ($gkey !== ''): ?><input type="hidden" name="gkey" value="<?= h($gkey) ?>"><?php endif; ?>
+        <input type="hidden" name="action" value="set_rating">
+        <p class="detail-personal-label">Your rating</p>
+        <div class="detail-star-row" role="group" aria-label="Your rating">
+          <?php for ($star = 1; $star <= 5; $star++): ?>
+          <button type="submit" class="detail-star<?= $personalRating !== null && $star <= $personalRating ? ' is-on' : '' ?>" name="personal_rating" value="<?= $star ?>" aria-label="Your rating <?= $star ?> of 5"<?= $personalRating === $star ? ' aria-pressed="true"' : '' ?>>★</button>
+          <?php endfor; ?>
+        </div>
+        <?php if ($personalRating !== null): ?>
+        <button type="submit" class="btn btn-ghost detail-star-clear" name="personal_rating" value="0">Clear</button>
+        <?php endif; ?>
+      </form>
       <?php if (library_item_hidden($item)): ?>
       <p class="hint"><?= $physical ? 'This disc is hidden from the catalog.' : 'This file is hidden from the catalog.' ?></p>
       <?php endif; ?>

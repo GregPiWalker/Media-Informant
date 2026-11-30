@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS items (
   extras_json TEXT,
   watched_at INTEGER,
   notes TEXT,
+  personal_rating INTEGER,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -110,6 +111,13 @@ function db_migrate(PDO $pdo, string $catalog): void
             $pdo->exec('ALTER TABLE items ADD COLUMN notes TEXT');
         }
         db_set_schema_version($pdo, 3);
+        $current = 3;
+    }
+    if ($current < 4) {
+        if (!db_column_exists($pdo, 'items', 'personal_rating')) {
+            $pdo->exec('ALTER TABLE items ADD COLUMN personal_rating INTEGER');
+        }
+        db_set_schema_version($pdo, 4);
     }
 }
 

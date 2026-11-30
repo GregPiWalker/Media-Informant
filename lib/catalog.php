@@ -89,6 +89,7 @@ final class CatalogPreferences
         public string $posterDir = 'asc',
         public string $genreSort = 'alpha',
         public string $browse = 'poster',
+        public string $picture = 'all',
     ) {
     }
 
@@ -231,7 +232,7 @@ final class CatalogPreferences
         }
 
         $posterSort = (string) ($data['poster_sort'] ?? 'title');
-        if (!in_array($posterSort, ['title', 'year', 'rating', 'added'], true)) {
+        if (!in_array($posterSort, ['title', 'year', 'rating', 'added', 'personal', 'format'], true)) {
             $posterSort = 'title';
         }
         $posterDir = strtolower((string) ($data['poster_dir'] ?? 'asc')) === 'desc' ? 'desc' : 'asc';
@@ -240,8 +241,12 @@ final class CatalogPreferences
         if ($browse !== 'list' && $browse !== 'poster') {
             $browse = $view === 'list' ? 'list' : 'poster';
         }
+        $picture = (string) ($data['picture'] ?? 'all');
+        if (!in_array($picture, ['all', '3d', 'flat', '4k', 'uhd', '1080p', 'bluray', 'dvd'], true)) {
+            $picture = 'all';
+        }
 
-        return new self($view, $visible, $sort, $dir, $kindOut, $catOut, $watchOut, $posterSort, $posterDir, $genreSort, $browse);
+        return new self($view, $visible, $sort, $dir, $kindOut, $catOut, $watchOut, $posterSort, $posterDir, $genreSort, $browse, $picture);
     }
 
     public function colsAttr(): string
@@ -322,6 +327,8 @@ final class CatalogRecord
         public string $blurb = '',
         public string $primaryGenre = '',
         public string $material = 'digital',
+        public string $picture = 'flat',
+        public ?int $personalRating = null,
     ) {
     }
 
@@ -353,6 +360,11 @@ final class CatalogRecord
         $matchSource = library_match_source($item);
         $matchLabel = library_match_source_label($matchSource);
         $genreLabel = $genres !== [] ? implode(', ', $genres) : '';
+        $formatRaw = function_exists('library_disc_format') ? library_disc_format($item) : '';
+        $formatLabel = $formatRaw !== '' && function_exists('library_disc_format_label')
+            ? library_disc_format_label($formatRaw)
+            : '';
+        $personalRating = catalog_personal_rating_value($item);
         $material = function_exists('library_item_material') ? library_item_material($item) : 'digital';
         $physical = $material === 'physical';
         $season = isset($item['season']) && $item['season'] !== null && $item['season'] !== ''
@@ -487,13 +499,14 @@ final class CatalogRecord
             $id,
             'title.php?id=' . $id,
             $title,
-            lower($seriesTitle . ' ' . $title . ' ' . $episodeLabel . ' ' . ($listEpisode ?? '') . ' ' . $episodeTitle . ' ' . $partLabel . ' ' . $yearLabel . ' ' . $genreLabel . ' ' . $matchLabel . ' ' . (string) ($item['filename'] ?? '')),
+            lower($seriesTitle . ' ' . $title . ' ' . $episodeLabel . ' ' . ($listEpisode ?? '') . ' ' . $episodeTitle . ' ' . $partLabel . ' ' . $yearLabel . ' ' . $genreLabel . ' ' . $formatLabel . ' ' . $matchLabel . ' ' . (string) ($item['filename'] ?? '')),
             poster_url($posterPath),
             [
                 'title' => $cellTitle,
                 'year' => $yearLabel !== '' ? $yearLabel : '—',
                 'status' => $statusLabel,
                 'genres' => $genreLabel !== '' ? $genreLabel : '—',
+                'format' => $formatLabel !== '' ? $formatLabel : '—',
             ],
             [
                 'title' => $grouped ? lower($seriesTitle) : lower($title),
@@ -501,6 +514,8 @@ final class CatalogRecord
                 'status' => library_status_sort_key($item),
                 'genres' => lower(catalog_first_genre_name($genres)),
                 'episode' => sprintf('%02d%03d', $season ?? 0, $episode ?? 0),
+                'format' => catalog_format_sort_key($formatLabel),
+                'personal' => catalog_personal_sort_key($personalRating),
             ],
             $genres,
             $status,
@@ -526,6 +541,8 @@ final class CatalogRecord
             catalog_item_blurb($item),
             library_primary_genre($item),
             $material,
+            catalog_picture_tokens($formatRaw),
+            $personalRating,
         );
     }
 
@@ -560,10 +577,12 @@ final class CatalogRecord
                 'album' => lower($album),
                 'year' => $year ? sprintf('%04d', (int) $year) : '0000',
                 'genres' => lower(catalog_first_genre_name($genres)),
+                'personal' => catalog_personal_sort_key(catalog_personal_rating_value($item)),
             ],
             $genres,
             (string) ($item['status'] ?? 'unmatched'),
             watchedAt: catalog_watched_stamp($item),
+            personalRating: catalog_personal_rating_value($item),
         );
     }
 }
@@ -576,6 +595,89 @@ function catalog_watched_stamp(array $item): ?int
     }
     $stamp = (int) $stamp;
     return $stamp > 0 ? $stamp : null;
+}
+
+function catalog_personal_rating_value(array $item): ?int
+{
+    $raw = $item['personal_rating'] ?? null;
+    if (!is_numeric($raw)) {
+        return null;
+    }
+    $rating = (int) $raw;
+    if ($rating < 1 || $rating > 5) {
+        return null;
+    }
+    return $rating;
+}
+
+function catalog_personal_sort_key(?int $rating): string
+{
+    if ($rating === null || $rating < 1) {
+        return '0';
+    }
+    return '1' . (string) min(5, $rating);
+}
+
+function catalog_format_sort_key(string $label): string
+{
+    $label = trim($label);
+    if ($label === '' || $label === '—') {
+        return '0';
+    }
+    $group = str_contains($label, '3D') ? '0' : '1';
+    return '1' . $group . lower($label);
+}
+
+/**
+ * Picture-format filter tokens. A title with no stored format is "flat"
+ * so it stays in Non-3D and stays out of 3D only.
+ */
+function catalog_picture_tokens(string $format): string
+{
+    $text = strtolower(trim($format));
+    $tokens = [];
+    $has3d = $text !== '' && preg_match('/\b3d\b/', $text) === 1;
+    $tokens[] = $has3d ? '3d' : 'flat';
+    $checks = [
+        '4k' => '/\b4k\b/',
+        'uhd' => '/\buhd\b/',
+        '1080p' => '/\b1080p\b/',
+        'bluray' => '/blu-?ray/',
+        'dvd' => '/\bdvd\b/',
+    ];
+    foreach ($checks as $token => $pattern) {
+        if ($text !== '' && preg_match($pattern, $text) === 1) {
+            $tokens[] = $token;
+        }
+    }
+    return implode(' ', $tokens);
+}
+
+/** @param array<string, bool> $set */
+function catalog_picture_token_list(array $set): string
+{
+    $order = ['3d', 'flat', '4k', 'uhd', '1080p', 'bluray', 'dvd'];
+    $out = [];
+    foreach ($order as $token) {
+        if (isset($set[$token])) {
+            $out[] = $token;
+        }
+    }
+    return $out === [] ? 'flat' : implode(' ', $out);
+}
+
+function catalog_picture_filter_label(string $token): string
+{
+    return match ($token) {
+        '3d' => '3D only',
+        'flat' => 'Non-3D',
+        '4k' => '4K',
+        'uhd' => 'UHD',
+        '1080p' => '1080p',
+        'bluray' => 'Blu-ray',
+        'dvd' => 'DVD',
+        default => 'All',
+    };
 }
 
 function catalog_item_rating(array $item): ?float
@@ -712,6 +814,23 @@ function catalog_poster_bucket(CatalogGroup $group, string $sort): string
         }
         return date('Y', $added);
     }
+    if ($sort === 'personal') {
+        $personal = catalog_group_best_personal($group);
+        if ($personal === null) {
+            return 'Not rated';
+        }
+        return $personal === 1 ? '1 star' : $personal . ' stars';
+    }
+    if ($sort === 'format') {
+        $label = catalog_group_format_label($group);
+        if ($label === '' || $label === '—') {
+            return 'No picture format';
+        }
+        if (str_contains($label, '3D')) {
+            return '3D';
+        }
+        return $label;
+    }
     $title = (string) ($head->sortKeys['title'] ?? '');
     if ($title === '') {
         $title = $group->isSeries() ? $head->seriesTitle : $head->title;
@@ -801,6 +920,8 @@ function catalog_poster_buckets(CatalogGroup $group): array
         'genres' => catalog_poster_bucket($group, 'genres'),
         'rating' => catalog_poster_bucket($group, 'rating'),
         'added' => catalog_poster_bucket($group, 'added'),
+        'personal' => catalog_poster_bucket($group, 'personal'),
+        'format' => catalog_poster_bucket($group, 'format'),
     ];
 }
 
@@ -821,6 +942,8 @@ function catalog_video_schema(): CatalogSchema
         new CatalogColumn('year', 'Year', 'text', false, true),
         new CatalogColumn('status', 'Status', 'text', false, false),
         new CatalogColumn('genres', 'Genres', 'text', false, false),
+        new CatalogColumn('format', 'Picture format', 'text', false, false),
+        new CatalogColumn('personal', 'Your rating', 'text', false, false),
     ]);
 }
 
@@ -833,6 +956,7 @@ function catalog_music_schema(): CatalogSchema
         new CatalogColumn('album', 'Album', 'text', false, true),
         new CatalogColumn('year', 'Year', 'text', false, false),
         new CatalogColumn('genres', 'Genre', 'text', false, false),
+        new CatalogColumn('personal', 'Your rating', 'text', false, false),
     ]);
 }
 
@@ -1196,6 +1320,183 @@ function catalog_group_href(CatalogGroup $group): string
     return 'group.php?key=' . rawurlencode($group->id);
 }
 
+function catalog_group_best_personal(CatalogGroup $group): ?int
+{
+    $best = null;
+    foreach ($group->members as $member) {
+        $rating = $member->personalRating;
+        if ($rating === null || $rating < 1) {
+            continue;
+        }
+        if ($best === null || $rating > $best) {
+            $best = $rating;
+        }
+    }
+    return $best;
+}
+
+function catalog_group_format_label(CatalogGroup $group): string
+{
+    $labels = [];
+    foreach ($group->members as $member) {
+        $label = trim((string) ($member->cells['format'] ?? ''));
+        if ($label === '' || $label === '—') {
+            continue;
+        }
+        if (!in_array($label, $labels, true)) {
+            $labels[] = $label;
+        }
+    }
+    if ($labels === []) {
+        return '—';
+    }
+    if (count($labels) === 1) {
+        return $labels[0];
+    }
+    foreach ($labels as $label) {
+        if (str_contains($label, '3D')) {
+            return '3D playback';
+        }
+    }
+    return $labels[0];
+}
+
+function catalog_group_picture_tokens(CatalogGroup $group): string
+{
+    $set = [];
+    foreach ($group->members as $member) {
+        $picture = $member->picture !== '' ? $member->picture : 'flat';
+        foreach (preg_split('/\s+/', $picture) ?: [] as $token) {
+            if ($token !== '') {
+                $set[$token] = true;
+            }
+        }
+    }
+    $order = ['3d', 'flat', '4k', 'uhd', '1080p', 'bluray', 'dvd'];
+    $out = [];
+    foreach ($order as $token) {
+        if (isset($set[$token])) {
+            $out[] = $token;
+        }
+    }
+    return $out === [] ? 'flat' : implode(' ', $out);
+}
+
+function catalog_group_resume(CatalogGroup $group): ?CatalogRecord
+{
+    $best = null;
+    $stamp = 0;
+    foreach ($group->members as $member) {
+        if ($member->watchedAt === null || $member->watchedAt <= $stamp) {
+            continue;
+        }
+        $stamp = $member->watchedAt;
+        $best = $member;
+    }
+    return $best;
+}
+
+function catalog_record_play_id(CatalogRecord $record): string
+{
+    if ($record->material === 'physical') {
+        return '';
+    }
+    return preg_match('/^[a-f0-9]{16}$/', $record->id) === 1 ? $record->id : '';
+}
+
+function catalog_group_sort_attrs(CatalogGroup $group): string
+{
+    $keys = $group->head->sortKeys;
+    $keys['personal'] = catalog_personal_sort_key(catalog_group_best_personal($group));
+    $keys['format'] = catalog_format_sort_key(catalog_group_format_label($group));
+    $picture = catalog_group_picture_tokens($group);
+    $out = '';
+    foreach ($keys as $key => $val) {
+        $out .= ' data-sort-' . h((string) $key) . '="' . h((string) $val) . '"';
+    }
+    return $out . ' data-picture="' . h($picture) . '"';
+}
+
+/**
+ * Titles with a last-watched time, newest first. One row per catalog group,
+ * pointing at the episode or movie that was watched most recently.
+ *
+ * @param list<CatalogGroup> $groups
+ * @return list<array<string, mixed>>
+ */
+function catalog_continue_entries(array $groups, int $limit = 18): array
+{
+    $rows = [];
+    foreach ($groups as $group) {
+        $resume = catalog_group_resume($group);
+        if ($resume === null || $resume->watchedAt === null) {
+            continue;
+        }
+        $title = $group->isSeries()
+            ? ($group->head->seriesTitle !== '' ? $group->head->seriesTitle : $group->head->title)
+            : $group->head->title;
+        $sub = '';
+        if ($group->isSeries()) {
+            $sub = $resume->episodeLabel !== '' ? $resume->episodeLabel : $resume->title;
+        }
+        $href = 'title.php?id=' . rawurlencode($resume->id);
+        if ($group->isSeries()) {
+            $href .= '&gkey=' . rawurlencode($group->id);
+        }
+        $play = catalog_record_play_id($resume);
+        $rows[] = [
+            'title' => $title,
+            'sub' => $sub,
+            'href' => $href,
+            'poster' => (string) ($resume->poster ?: $group->head->poster),
+            'watched_at' => $resume->watchedAt,
+            'play_id' => $play,
+            'watch_id' => preg_match('/^[a-f0-9]{16}$/', $resume->id) === 1 ? $resume->id : '',
+            'kind' => catalog_filter_kind($resume),
+            'category' => $resume->category !== '' ? $resume->category : 'none',
+            'picture' => $resume->picture !== '' ? $resume->picture : 'flat',
+            'search' => lower($title . ' ' . $sub),
+            'year' => (string) ($resume->cells['year'] ?? ''),
+            'blurb' => $resume->blurb,
+            'personal' => $resume->personalRating,
+        ];
+    }
+    usort($rows, static function (array $a, array $b): int {
+        $cmp = ((int) $b['watched_at']) <=> ((int) $a['watched_at']);
+        if ($cmp !== 0) {
+            return $cmp;
+        }
+        return strnatcasecmp((string) $a['title'], (string) $b['title']);
+    });
+    if ($limit > 0 && count($rows) > $limit) {
+        return array_slice($rows, 0, $limit);
+    }
+    return $rows;
+}
+
+/**
+ * @param list<CatalogGroup> $groups
+ * @return list<string>
+ */
+function catalog_picture_filters_present(array $groups): array
+{
+    $seen = [];
+    foreach ($groups as $group) {
+        foreach (preg_split('/\s+/', catalog_group_picture_tokens($group)) ?: [] as $token) {
+            if ($token !== '' && $token !== '3d' && $token !== 'flat') {
+                $seen[$token] = true;
+            }
+        }
+    }
+    $out = [];
+    foreach (['4k', 'uhd', '1080p', 'bluray', 'dvd'] as $token) {
+        if (isset($seen[$token])) {
+            $out[] = $token;
+        }
+    }
+    return $out;
+}
+
 /**
  * Poster sheet and sort fields for one title card.
  * Rating and date-added keys are group-level so they are not copied from the head row.
@@ -1212,7 +1513,12 @@ function catalog_group_href(CatalogGroup $group): string
  *   seasons: int,
  *   episodes: int,
  *   parts: int,
- *   href: string
+ *   href: string,
+ *   personal_key: string,
+ *   format_key: string,
+ *   format_label: string,
+ *   picture: string,
+ *   personal: int
  * }
  */
 function catalog_group_facts(CatalogGroup $group): array
@@ -1273,6 +1579,11 @@ function catalog_group_facts(CatalogGroup $group): array
         'episodes' => $episodes,
         'parts' => $parts,
         'href' => $group->isSeries() ? catalog_group_href($group) : $head->href,
+        'personal_key' => catalog_personal_sort_key(catalog_group_best_personal($group)),
+        'format_key' => catalog_format_sort_key(catalog_group_format_label($group)),
+        'format_label' => catalog_group_format_label($group),
+        'picture' => catalog_group_picture_tokens($group),
+        'personal' => catalog_group_best_personal($group) ?? 0,
     ];
 }
 
@@ -1383,6 +1694,12 @@ function catalog_poster_sort_key(CatalogGroup $group, string $col): string
     }
     if ($col === 'year') {
         return (string) ($group->head->sortKeys['year'] ?? '0000');
+    }
+    if ($col === 'personal') {
+        return catalog_personal_sort_key(catalog_group_best_personal($group));
+    }
+    if ($col === 'format') {
+        return catalog_format_sort_key(catalog_group_format_label($group));
     }
     $title = $group->isSeries()
         ? ($group->head->seriesTitle !== '' ? $group->head->seriesTitle : $group->head->title)
@@ -1590,9 +1907,27 @@ function catalog_folder_entry(string $key, string $label, array $members): array
     $status = '';
     $genres = '';
     $category = '';
+    $personalBest = null;
+    $formatLabel = '';
+    $pictureSet = [];
     foreach ($members as $group) {
         $search[] = $group->search();
         $head = $group->head;
+        $personal = catalog_group_best_personal($group);
+        if ($personal !== null && ($personalBest === null || $personal > $personalBest)) {
+            $personalBest = $personal;
+        }
+        $memberFormat = catalog_group_format_label($group);
+        if ($formatLabel === '' && $memberFormat !== '' && $memberFormat !== '—') {
+            $formatLabel = $memberFormat;
+        } elseif ($memberFormat !== '' && $memberFormat !== '—' && str_contains($memberFormat, '3D')) {
+            $formatLabel = '3D playback';
+        }
+        foreach (preg_split('/\s+/', catalog_group_picture_tokens($group)) ?: [] as $token) {
+            if ($token !== '') {
+                $pictureSet[$token] = true;
+            }
+        }
         $memberYear = (string) ($head->sortKeys['year'] ?? '');
         if ($memberYear !== '' && $memberYear !== '0000' && ($year === '0000' || $memberYear < $year)) {
             $year = $memberYear;
@@ -1622,7 +1957,10 @@ function catalog_folder_entry(string $key, string $label, array $members): array
             'year' => $year,
             'status' => $status,
             'genres' => $genres,
+            'personal' => catalog_personal_sort_key($personalBest),
+            'format' => catalog_format_sort_key($formatLabel),
         ],
+        'picture' => catalog_picture_token_list($pictureSet),
     ];
 }
 
@@ -1719,12 +2057,13 @@ function catalog_genre_thumbs(array $groups, int $limit = 4): array
 
 /**
  * @param list<CatalogGroup> $groups
- * @return array{kinds: string, categories: string, search: string}
+ * @return array{kinds: string, categories: string, search: string, picture: string}
  */
 function catalog_genre_card_fields(string $name, array $groups): array
 {
     $kinds = [];
     $cats = [];
+    $pictureSet = [];
     $search = lower($name);
     $length = strlen($search);
     foreach ($groups as $group) {
@@ -1736,6 +2075,11 @@ function catalog_genre_card_fields(string $name, array $groups): array
             $cat = $member->category !== '' ? $member->category : 'none';
             if (!in_array($cat, $cats, true)) {
                 $cats[] = $cat;
+            }
+            foreach (preg_split('/\s+/', $member->picture !== '' ? $member->picture : 'flat') ?: [] as $token) {
+                if ($token !== '') {
+                    $pictureSet[$token] = true;
+                }
             }
         }
         if ($length >= 4000) {
@@ -1755,10 +2099,18 @@ function catalog_genre_card_fields(string $name, array $groups): array
         $search .= ' ' . $blob;
         $length += 1 + strlen($blob);
     }
+    $pictureOrder = ['3d', 'flat', '4k', 'uhd', '1080p', 'bluray', 'dvd'];
+    $picture = [];
+    foreach ($pictureOrder as $token) {
+        if (isset($pictureSet[$token])) {
+            $picture[] = $token;
+        }
+    }
     return [
         'kinds' => implode(' ', $kinds),
         'categories' => implode(' ', $cats),
         'search' => $search,
+        'picture' => $picture === [] ? 'flat' : implode(' ', $picture),
     ];
 }
 

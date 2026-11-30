@@ -260,6 +260,53 @@ if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 
     }
 }
 
+if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'clear_watched') {
+    $cleared = function_exists('catalog_clear_watched') && catalog_clear_watched('video', $id);
+    if (!$cleared) {
+        $error = 'Could not clear last watched. Check that cache/ is writable.';
+    } else {
+        $label = trim((string) ($item['display_title'] ?? $item['title'] ?? ''));
+        if ($label === '') {
+            $label = 'Untitled';
+        }
+        if (function_exists('app_log')) {
+            app_log('title', 'Cleared last watched for “' . $label . '”.', ['id' => $id]);
+        }
+        header('Location: ' . title_self_url($id, $gkey), true, 303);
+        exit;
+    }
+}
+
+if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'set_rating') {
+    $rawRating = $_POST['personal_rating'] ?? '';
+    $rating = null;
+    $ratingOk = false;
+    if ($rawRating === '' || $rawRating === '0' || $rawRating === 0) {
+        $rating = null;
+        $ratingOk = true;
+    } elseif (is_numeric($rawRating)) {
+        $ratingNumber = (int) $rawRating;
+        if ($ratingNumber >= 1 && $ratingNumber <= 5) {
+            $rating = $ratingNumber;
+            $ratingOk = true;
+        }
+    }
+    if (!$ratingOk) {
+        $error = 'Choose a rating from 1 to 5.';
+    } else {
+        $label = trim((string) ($item['display_title'] ?? $item['title'] ?? ''));
+        if ($label === '') {
+            $label = 'Untitled';
+        }
+        if (!function_exists('catalog_save_rating') || !catalog_save_rating('video', $id, $rating, $label)) {
+            $error = 'Could not save your rating. Check that cache/ is writable.';
+        } else {
+            header('Location: ' . title_self_url($id, $gkey), true, 303);
+            exit;
+        }
+    }
+}
+
 if (!$sourceBlocked && $item !== null && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && (string) ($_POST['action'] ?? '') === 'save_data') {
     $displayTitle = trim((string) ($_POST['display_title'] ?? ''));
     if (strlen($displayTitle) > 200) {

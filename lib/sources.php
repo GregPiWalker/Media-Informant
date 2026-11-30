@@ -144,6 +144,8 @@ function source_command_label(string $action): string
         'unhide' => 'Unhide',
         'edit', 'save_data' => 'Edit Data',
         'set_primary' => 'Set as primary genre',
+        'set_rating' => 'Your rating',
+        'clear_watched' => 'Clear last watched',
         'remove' => 'Remove',
         'match' => 'Match title',
         'change_match' => 'Change match',

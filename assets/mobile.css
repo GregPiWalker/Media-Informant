@@ -976,6 +976,26 @@ button.col-option,
   display: none !important;
 }
 
+.catalog[data-picture="3d"] [data-picture]:not([data-picture~="3d"]),
+.catalog[data-picture="flat"] [data-picture]:not([data-picture~="flat"]),
+.catalog[data-picture="4k"] [data-picture]:not([data-picture~="4k"]),
+.catalog[data-picture="uhd"] [data-picture]:not([data-picture~="uhd"]),
+.catalog[data-picture="1080p"] [data-picture]:not([data-picture~="1080p"]),
+.catalog[data-picture="bluray"] [data-picture]:not([data-picture~="bluray"]),
+.catalog[data-picture="dvd"] [data-picture]:not([data-picture~="dvd"]) {
+  display: none !important;
+}
+
+.catalog[data-picture="3d"] .continue-watching:not(:has([data-picture~="3d"])),
+.catalog[data-picture="flat"] .continue-watching:not(:has([data-picture~="flat"])),
+.catalog[data-picture="4k"] .continue-watching:not(:has([data-picture~="4k"])),
+.catalog[data-picture="uhd"] .continue-watching:not(:has([data-picture~="uhd"])),
+.catalog[data-picture="1080p"] .continue-watching:not(:has([data-picture~="1080p"])),
+.catalog[data-picture="bluray"] .continue-watching:not(:has([data-picture~="bluray"])),
+.catalog[data-picture="dvd"] .continue-watching:not(:has([data-picture~="dvd"])) {
+  display: none !important;
+}
+
 .expand-btn {
   appearance: none;
   display: flex;
@@ -1112,9 +1132,124 @@ button.col-option,
 .catalog:not([data-cols~="year"]) [data-col="year"],
 .catalog:not([data-cols~="status"]) [data-col="status"],
 .catalog:not([data-cols~="genres"]) [data-col="genres"],
+.catalog:not([data-cols~="format"]) [data-col="format"],
+.catalog:not([data-cols~="personal"]) [data-col="personal"],
 .catalog:not([data-cols~="artist"]) [data-col="artist"],
 .catalog:not([data-cols~="album"]) [data-col="album"] {
   display: none;
+}
+
+.catalog[data-cols~="personal"] .personal-inline {
+  display: none;
+}
+
+.personal-badge {
+  color: var(--accent);
+  font-size: 0.82rem;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.catalog-play-compact {
+  flex-shrink: 0;
+  min-height: 36px;
+  min-width: 0;
+  padding: 0 0.55rem;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+.continue-watching {
+  margin: 0.2rem 0 0.9rem;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.continue-watching h2 {
+  margin: 0 0 0.45rem;
+  font-size: 1.05rem;
+}
+
+.continue-row {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  max-width: 100%;
+  min-width: 0;
+  padding-bottom: 0.35rem;
+}
+
+.continue-card {
+  flex: 0 0 9.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.continue-link {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.continue-link img,
+.continue-fallback {
+  width: 5.75rem;
+  height: 8.6rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+}
+
+.continue-link img {
+  object-fit: cover;
+}
+
+.continue-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  color: var(--dim-fg);
+}
+
+.continue-title {
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.25;
+}
+
+.continue-sub,
+.continue-when {
+  margin: 0;
+  color: var(--dim-fg);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.continue-card .catalog-row-play {
+  width: 100%;
+  min-height: 40px;
+  white-space: normal;
+}
+
+.continue-card[hidden],
+.continue-watching[hidden] {
+  display: none !important;
+}
+
+.catalog-kodi-status {
+  margin: 0.35rem 0 0.65rem;
+}
+
+.catalog-kodi-status[hidden] {
+  display: none !important;
 }
 
 .catalog,
@@ -1191,6 +1326,16 @@ button.col-option,
   position: sticky;
   top: 0;
   z-index: 2;
+}
+
+[data-list-head],
+[data-list-head] th,
+[data-list-head] .sort-btn,
+[data-list-head] .sort-label {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .catalog-table th[data-col="poster"],
@@ -1721,10 +1866,56 @@ button.col-option,
 .detail-rating,
 .detail-runtime,
 .detail-format,
-.detail-watched {
+.detail-watched,
+.detail-personal-label {
   margin-top: 0.3rem;
   color: var(--dim-fg);
   font-size: 1rem;
+}
+
+.detail-stars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.detail-personal-label {
+  flex: 1 0 100%;
+  margin-bottom: 0;
+}
+
+.detail-star-row {
+  display: flex;
+  align-items: center;
+}
+
+.detail-star {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--dim-fg);
+  font-size: 1.65rem;
+  line-height: 1;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  cursor: pointer;
+}
+
+.detail-star.is-on {
+  color: var(--accent);
+}
+
+.detail-star-clear,
+.detail-clear-watched .btn {
+  min-height: 36px;
+  margin-top: 0.15rem;
+}
+
+.detail-clear-watched {
+  margin-top: 0.2rem;
 }
 
 .disc-confirm-actions {
