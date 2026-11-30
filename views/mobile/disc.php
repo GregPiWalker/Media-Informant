@@ -22,14 +22,14 @@ $chosen = is_array($chosen ?? null) ? $chosen : null;
 render_start('Add a disc · Media Informant');
 render_header(['section' => 'video']);
 ?>
-<main class="page match-page">
+<main class="page match-page disc-page">
   <a class="back" href="<?= h(app_href('video/index.php')) ?>">
     <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M15.5 5.5 9 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
     Back
   </a>
   <header class="home-intro match-intro">
     <h1>Add a disc</h1>
-    <p>Photograph the front or the back of the case. Grok reads a title, then the usual lookup fills in the catalog details.</p>
+    <p>Use a photo of the front or the back of the case. Grok reads a title, then the usual lookup fills in the catalog details.</p>
   </header>
   <?php if ($error !== ''): ?>
   <p class="form-banner is-error" role="alert"><?= h($error) ?></p>
@@ -42,7 +42,7 @@ render_header(['section' => 'video']);
     <a class="btn btn-accent" href="<?= h(app_href('config/index.php')) ?>">Open Config</a>
   </section>
   <?php elseif ($step === 'candidates' && $candidates !== []): ?>
-  <form method="post" action="<?= h(app_href('video/disc.php')) ?>">
+  <form class="disc-step" method="post" action="<?= h(app_href('video/disc.php')) ?>">
     <input type="hidden" name="action" value="lookup">
     <input type="hidden" name="token" value="<?= h($token) ?>">
     <p class="catalog-meta">Titles read from the case</p>
@@ -114,7 +114,7 @@ render_header(['section' => 'video']);
     <?php endforeach; ?>
   </ol>
   <?php endif; ?>
-  <form method="post" action="<?= h(app_href('video/disc.php')) ?>">
+  <form class="disc-step" method="post" action="<?= h(app_href('video/disc.php')) ?>">
     <input type="hidden" name="action" value="save">
     <input type="hidden" name="token" value="<?= h($token) ?>">
     <input type="hidden" name="pick" value="<?= (int) $pick ?>">
@@ -125,12 +125,26 @@ render_header(['section' => 'video']);
   <p class="hint"><a href="<?= h(app_href('video/disc.php?token=' . rawurlencode($token))) ?>">Choose a different title</a></p>
   <?php endif; ?>
   <?php else: ?>
-  <form method="post" action="<?= h(app_href('video/disc.php')) ?>" enctype="multipart/form-data" data-disc-cover>
+  <form class="disc-upload" method="post" action="<?= h(app_href('video/disc.php')) ?>" enctype="multipart/form-data" data-disc-cover>
     <input type="hidden" name="action" value="analyze">
-    <label for="disc-cover">Case photo</label>
-    <input id="disc-cover" data-disc-file type="file" name="cover" accept="image/*" capture="environment" required>
-    <p class="hint">Use the camera, or choose a picture you already took of the front or the back. An iPad photo is converted to JPEG before it is read. Up to 8 MB. The photo is not saved.</p>
-    <button type="submit" class="btn btn-accent">Read the case</button>
+    <section class="disc-upload-card">
+      <h2>Case photo</h2>
+      <label class="btn btn-ghost disc-file-btn">
+        <input id="disc-cover" class="disc-file-input" data-disc-file type="file" name="cover" accept="image/*" capture="environment" required>
+        <svg class="disc-file-touch" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <path fill="currentColor" d="M9 4.2h6l1.3 2.1H20a1.6 1.6 0 0 1 1.6 1.6v10.2A1.6 1.6 0 0 1 20 19.7H4a1.6 1.6 0 0 1-1.6-1.6V7.9A1.6 1.6 0 0 1 4 6.3h3.7L9 4.2Zm3 12.1a3.7 3.7 0 1 0 0-7.4 3.7 3.7 0 0 0 0 7.4Z"/>
+          <circle cx="12" cy="12.6" r="1.35" fill="var(--card-bg)"/>
+        </svg>
+        <span class="disc-file-touch">Take photo</span>
+        <span class="disc-file-desk">Browse</span>
+      </label>
+      <p class="disc-file-status" data-disc-name>No photo yet</p>
+      <ul class="disc-upload-notes">
+        <li>An iPad photo is converted to JPEG before it is read.</li>
+        <li>Up to 8 MB. The photo is not saved.</li>
+      </ul>
+    </section>
+    <button type="submit" class="btn btn-accent disc-upload-submit">Read the case</button>
   </form>
   <?php endif; ?>
 </main>

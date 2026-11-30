@@ -3706,6 +3706,19 @@
   }
 
   var discCoverForm = document.querySelector('[data-disc-cover]');
+  if (discCoverForm) {
+    var discCoverName = discCoverForm.querySelector('[data-disc-name]');
+    var discCoverInput = discCoverForm.querySelector('[data-disc-file]');
+    if (discCoverName && discCoverInput) {
+      discCoverInput.addEventListener('change', function () {
+        var picked = discCoverInput.files && discCoverInput.files[0];
+        var pickedName = picked && picked.name ? picked.name : '';
+        discCoverName.textContent = pickedName || 'No photo yet';
+        if (pickedName) discCoverName.classList.add('is-set');
+        else discCoverName.classList.remove('is-set');
+      });
+    }
+  }
   if (discCoverForm && window.FileReader) {
     discCoverForm.addEventListener('submit', function (event) {
       if (discCoverForm.getAttribute('data-disc-ready') === '1') return;
