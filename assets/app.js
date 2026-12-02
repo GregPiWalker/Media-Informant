@@ -5768,5 +5768,240 @@
     }
   }
 
+  (function () {
+    var pathEl = document.querySelector('[data-share-path]');
+    var menu = document.querySelector('[data-share-menu]');
+    var command = menu ? menu.querySelector('[data-share-copy]') : null;
+    var toast = document.querySelector('[data-share-toast]');
+    if (!pathEl || !menu || !command) return;
+
+    var timer = 0;
+    var moved = false;
+    var pressX = 0;
+    var pressY = 0;
+    var suppressClick = false;
+    var shareBusy = false;
+    var toastTimer = 0;
+    var clearingSelection = false;
+
+    function clearShareSelection() {
+      if (clearingSelection || !window.getSelection) return;
+      var sel = window.getSelection();
+      if (!sel || !sel.anchorNode) return;
+      var node = sel.anchorNode;
+      var el = node.nodeType === 1 ? node : node.parentNode;
+      if (!el || !pathEl.contains(el)) return;
+      clearingSelection = true;
+      try {
+        if (sel.removeAllRanges) sel.removeAllRanges();
+        else if (sel.empty) sel.empty();
+      } finally {
+        clearingSelection = false;
+      }
+    }
+
+    function shareShow(text, failed) {
+      if (!toast) return;
+      toast.textContent = text || '';
+      toast.classList.toggle('is-error', !!failed);
+      toast.hidden = !text;
+      if (toastTimer) window.clearTimeout(toastTimer);
+      toastTimer = 0;
+      if (!text) return;
+      toastTimer = window.setTimeout(function () {
+        toastTimer = 0;
+        toast.hidden = true;
+        toast.textContent = '';
+        toast.classList.remove('is-error');
+      }, 3200);
+    }
+
+    function closeMenu(restore) {
+      if (menu.hidden) return;
+      menu.hidden = true;
+      pathEl.classList.remove('is-menu-target');
+      pathEl.removeAttribute('aria-expanded');
+      if (restore && pathEl.focus) pathEl.focus();
+    }
+
+    function openMenu(x, y) {
+      pathEl.classList.add('is-menu-target');
+      pathEl.setAttribute('aria-expanded', 'true');
+      menu.hidden = false;
+      var pad = 8;
+      var w = menu.offsetWidth;
+      var h = menu.offsetHeight;
+      var left = Math.min(Math.max(pad, x), window.innerWidth - w - pad);
+      var top = Math.min(Math.max(pad, y), window.innerHeight - h - pad);
+      menu.style.left = left + 'px';
+      menu.style.top = top + 'px';
+      suppressClick = true;
+      window.setTimeout(function () { suppressClick = false; }, 700);
+      if (command.focus) command.focus();
+    }
+
+    function clearTimer() {
+      if (!timer) return;
+      window.clearTimeout(timer);
+      timer = 0;
+    }
+
+    function shareWriteClipboard(text, done) {
+      function fallback() {
+        var area = document.createElement('textarea');
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.top = '0';
+        area.style.left = '0';
+        area.style.width = '2em';
+        area.style.height = '2em';
+        area.style.padding = '0';
+        area.style.border = 'none';
+        area.style.outline = 'none';
+        area.style.boxShadow = 'none';
+        area.style.background = 'transparent';
+        area.style.fontSize = '16px';
+        document.body.appendChild(area);
+        var ok = false;
+        try {
+          area.focus();
+          area.select();
+          if (area.setSelectionRange) area.setSelectionRange(0, area.value.length);
+          ok = document.execCommand('copy');
+        } catch (err) {
+          ok = false;
+        }
+        document.body.removeChild(area);
+        done(!!ok);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function () { done(true); }, fallback);
+        return;
+      }
+      fallback();
+    }
+
+    function sharePost(outcome, done) {
+      var url = pathEl.getAttribute('data-share-url') || '';
+      var id = pathEl.getAttribute('data-share-path') || '';
+      var body = new FormData();
+      body.append('id', id);
+      if (outcome) body.append('outcome', outcome);
+      fetch(url, { method: 'POST', body: body, credentials: 'same-origin', cache: 'no-store' })
+        .then(function (res) { return res.json(); })
+        .then(function (data) { done(data || null); })
+        .catch(function () { done(null); });
+    }
+
+    function shareFinish(copied) {
+      sharePost(copied ? 'copied' : 'clipboard', function (data) {
+        shareBusy = false;
+        if (!copied) {
+          shareShow((data && data.message) ? String(data.message) : 'The file-share path could not be copied.', true);
+          return;
+        }
+        if (!data || data.ok) shareShow('Copied the file-share path.', false);
+        else shareShow(data.message ? String(data.message) : 'No file-share path is configured for this source.', true);
+      });
+    }
+
+    function shareRun() {
+      if (shareBusy || !window.fetch || !window.FormData) {
+        if (!shareBusy) shareShow('Could not copy the file-share path.', true);
+        return;
+      }
+      var url = pathEl.getAttribute('data-share-url') || '';
+      var id = pathEl.getAttribute('data-share-path') || '';
+      if (!url || !id) {
+        shareShow('Could not copy the file-share path.', true);
+        return;
+      }
+      var shareValue = pathEl.getAttribute('data-share-value') || '';
+      shareBusy = true;
+      if (shareValue.toLowerCase().indexOf('smb://') === 0) {
+        shareWriteClipboard(shareValue, shareFinish);
+        return;
+      }
+      sharePost('', function (data) {
+        shareBusy = false;
+        shareShow((data && data.message) ? String(data.message) : 'Could not copy the file-share path.', true);
+      });
+    }
+
+    pathEl.addEventListener('selectstart', function (event) {
+      event.preventDefault();
+    });
+    document.addEventListener('selectionchange', clearShareSelection);
+
+    pathEl.addEventListener('pointerdown', function (event) {
+      if (event.button != null && event.button !== 0) return;
+      moved = false;
+      pressX = event.clientX;
+      pressY = event.clientY;
+      clearShareSelection();
+      clearTimer();
+      timer = window.setTimeout(function () {
+        timer = 0;
+        if (moved) return;
+        clearShareSelection();
+        openMenu(pressX, pressY);
+      }, 500);
+    });
+
+    pathEl.addEventListener('pointermove', function (event) {
+      if (!timer) return;
+      if (Math.abs(event.clientX - pressX) > 12 || Math.abs(event.clientY - pressY) > 12) {
+        moved = true;
+        clearTimer();
+      }
+    });
+
+    pathEl.addEventListener('pointerup', clearTimer);
+    pathEl.addEventListener('pointercancel', function () {
+      moved = true;
+      clearTimer();
+    });
+
+    pathEl.addEventListener('contextmenu', function (event) {
+      event.preventDefault();
+      clearTimer();
+      clearShareSelection();
+      openMenu(event.clientX, event.clientY);
+    });
+
+    pathEl.addEventListener('keydown', function (event) {
+      var menuKey = event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
+      if (!menuKey) return;
+      event.preventDefault();
+      var rect = pathEl.getBoundingClientRect();
+      openMenu(rect.left, rect.bottom);
+    });
+
+    command.addEventListener('click', function (event) {
+      event.preventDefault();
+      closeMenu(false);
+      shareRun();
+    });
+
+    document.addEventListener('click', function (event) {
+      if (!suppressClick || event.detail === 0) return;
+      suppressClick = false;
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+
+    document.addEventListener('click', function (event) {
+      if (menu.hidden || menu.contains(event.target)) return;
+      closeMenu(false);
+    });
+
+    document.addEventListener('keydown', function (event) {
+      if (menu.hidden) return;
+      if (event.key !== 'Escape' && event.keyCode !== 27) return;
+      event.preventDefault();
+      closeMenu(true);
+    });
+  })();
+
   playSyncControls();
 })();

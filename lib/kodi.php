@@ -179,6 +179,98 @@ function kodi_play_path(array $item): string
 }
 
 /**
+ * Configured source whose folder is exactly $root.
+ *
+ * @return array{root: string, smb: string}|null
+ */
+function source_configured_share(string $root): ?array
+{
+    $root = settings_normalize_path($root);
+    if ($root === '') {
+        return null;
+    }
+    $settings = settings_get();
+    foreach (['video_roots', 'music_roots'] as $key) {
+        $rows = $settings[$key] ?? [];
+        if (!is_array($rows)) {
+            continue;
+        }
+        foreach ($rows as $source) {
+            $path = '';
+            $smb = '';
+            if (is_array($source)) {
+                $path = settings_normalize_path((string) ($source['path'] ?? ''));
+                $smb = trim((string) ($source['smb'] ?? ''));
+            } elseif (is_string($source)) {
+                $path = settings_normalize_path($source);
+            }
+            if ($path !== '' && $path === $root) {
+                return ['root' => $path, 'smb' => $smb];
+            }
+        }
+    }
+    return null;
+}
+
+/**
+ * SMB path for one library file.
+ *
+ * The input source is the file's stored root. The result is that source's
+ * configured SMB path plus the local folder and file under it.
+ * /volume1/video/Movies/Foo.mkv with smb://nas/video becomes
+ * smb://nas/video/Movies/Foo.mkv.
+ *
+ * An empty SMB path is a failure. This does not use kodi_path_prefix or
+ * smb://{site-host}{absolute-path}. Those fallbacks stay on kodi_play_path.
+ *
+ * @return array{ok: bool, path: string, reason: string}
+ */
+function source_share_path(array $item): array
+{
+    $fail = static function (string $reason): array {
+        return ['ok' => false, 'path' => '', 'reason' => $reason];
+    };
+    if (function_exists('library_item_physical') && library_item_physical($item)) {
+        return $fail('physical');
+    }
+    $relative = str_replace('\\', '/', trim((string) ($item['path'] ?? '')));
+    if ($relative === '' || $relative === '.' || $relative === '/' || str_contains($relative, "\0")) {
+        return $fail('file');
+    }
+    foreach (explode('/', $relative) as $segment) {
+        if ($segment === '..') {
+            return $fail('file');
+        }
+    }
+    $root = settings_normalize_path((string) ($item['root'] ?? ''));
+    $share = source_configured_share($root);
+    if ($share === null) {
+        return $fail('source');
+    }
+    $smb = $share['smb'];
+    if ($smb === '' || preg_match('#^smb://[^/\s]+#i', $smb) !== 1) {
+        return $fail('smb');
+    }
+    $absolute = function_exists('format_source_path') ? format_source_path($item) : $relative;
+    $absolute = settings_normalize_path($absolute);
+    if ($absolute === '' || ($absolute !== $root && !str_starts_with($absolute, $root . '/'))) {
+        return $fail('file');
+    }
+    $tail = $absolute === $root ? '' : ltrim(substr($absolute, strlen($root)), '/');
+    if ($tail === '') {
+        return $fail('file');
+    }
+    $path = kodi_join_prefix($smb, $tail);
+    if ($path === '' || preg_match('#^smb://[^/\s]+#i', $path) !== 1) {
+        return $fail('smb');
+    }
+    if (preg_match('/[\x00-\x1F\x7F]/', $path) === 1) {
+        return $fail('file');
+    }
+    return ['ok' => true, 'path' => $path, 'reason' => ''];
+}
+
+/**
  * Host as it belongs in an http:// URL. A bare IPv6 address is wrapped in brackets.
  */
 function kodi_http_host(string $host): string

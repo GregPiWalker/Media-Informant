@@ -635,7 +635,23 @@ render_header(['section' => 'video']);
     <?php if ($sourceAbsent): ?>
     <p class="absent-banner">Source folder is absent. This title stays in the catalog until the drive is mounted again, or you remove the source in Config.</p>
     <?php endif; ?>
-    <p class="file-path<?= $sourceAbsent ? ' is-absent' : '' ?>"><?= h($path) ?></p>
+    <?php
+    $shareCommand = $found && !$physical && preg_match('/^[a-f0-9]{16}$/', $itemId) === 1 && $path !== '';
+    $shareValue = '';
+    if ($shareCommand && is_array($item) && function_exists('source_share_path')) {
+        $shareBuilt = source_share_path($item);
+        if (!empty($shareBuilt['ok']) && is_string($shareBuilt['path'] ?? null)) {
+            $shareValue = $shareBuilt['path'];
+        }
+    }
+    ?>
+    <p class="file-path<?= $sourceAbsent ? ' is-absent' : '' ?>"<?php if ($shareCommand): ?> data-share-path="<?= h($itemId) ?>" data-share-url="<?= h(app_href('video/share-path.php')) ?>"<?php if ($shareValue !== ''): ?> data-share-value="<?= h($shareValue) ?>"<?php endif; ?> tabindex="0" aria-haspopup="menu" aria-controls="share-path-menu"<?php endif; ?>><?= h($path) ?></p>
+    <?php if ($shareCommand): ?>
+    <div class="col-panel share-menu" id="share-path-menu" data-share-menu hidden role="menu" aria-label="File path">
+      <button type="button" class="page-menu-item" role="menuitem" data-share-copy>Copy file-share path</button>
+    </div>
+    <div class="share-toast" data-share-toast hidden role="status" aria-live="polite"></div>
+    <?php endif; ?>
     <?php if ($matchNote !== ''): ?>
     <p class="<?= h($matchClass) ?> detail-match"><?= h($matchNote) ?></p>
     <?php endif; ?>
