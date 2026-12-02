@@ -979,7 +979,8 @@ button.col-option,
 .catalog:not([data-kinds~="movie"]) [data-kind="movie"],
 .catalog:not([data-kinds~="show"]) [data-kind="show"],
 .catalog:not([data-kinds~="documentary"]) [data-kind="documentary"],
-.catalog:not([data-kinds~="disc"]) [data-kind="disc"] {
+.catalog:not([data-kinds~="disc"]) [data-kind="disc"],
+.catalog:not([data-kinds~="disc"]) [data-picture-filters] {
   display: none !important;
 }
 
@@ -988,23 +989,23 @@ button.col-option,
   display: none !important;
 }
 
-.catalog[data-picture="3d"] [data-picture]:not([data-picture~="3d"]),
-.catalog[data-picture="flat"] [data-picture]:not([data-picture~="flat"]),
-.catalog[data-picture="4k"] [data-picture]:not([data-picture~="4k"]),
-.catalog[data-picture="uhd"] [data-picture]:not([data-picture~="uhd"]),
-.catalog[data-picture="1080p"] [data-picture]:not([data-picture~="1080p"]),
-.catalog[data-picture="bluray"] [data-picture]:not([data-picture~="bluray"]),
-.catalog[data-picture="dvd"] [data-picture]:not([data-picture~="dvd"]) {
+.catalog[data-kinds~="disc"][data-picture="3d"] [data-picture]:not([data-picture~="3d"]),
+.catalog[data-kinds~="disc"][data-picture="flat"] [data-picture]:not([data-picture~="flat"]),
+.catalog[data-kinds~="disc"][data-picture="4k"] [data-picture]:not([data-picture~="4k"]),
+.catalog[data-kinds~="disc"][data-picture="uhd"] [data-picture]:not([data-picture~="uhd"]),
+.catalog[data-kinds~="disc"][data-picture="1080p"] [data-picture]:not([data-picture~="1080p"]),
+.catalog[data-kinds~="disc"][data-picture="bluray"] [data-picture]:not([data-picture~="bluray"]),
+.catalog[data-kinds~="disc"][data-picture="dvd"] [data-picture]:not([data-picture~="dvd"]) {
   display: none !important;
 }
 
-.catalog[data-picture="3d"] .continue-watching:not(:has([data-picture~="3d"])),
-.catalog[data-picture="flat"] .continue-watching:not(:has([data-picture~="flat"])),
-.catalog[data-picture="4k"] .continue-watching:not(:has([data-picture~="4k"])),
-.catalog[data-picture="uhd"] .continue-watching:not(:has([data-picture~="uhd"])),
-.catalog[data-picture="1080p"] .continue-watching:not(:has([data-picture~="1080p"])),
-.catalog[data-picture="bluray"] .continue-watching:not(:has([data-picture~="bluray"])),
-.catalog[data-picture="dvd"] .continue-watching:not(:has([data-picture~="dvd"])) {
+.catalog[data-kinds~="disc"][data-picture="3d"] .continue-watching:not(:has([data-picture~="3d"])),
+.catalog[data-kinds~="disc"][data-picture="flat"] .continue-watching:not(:has([data-picture~="flat"])),
+.catalog[data-kinds~="disc"][data-picture="4k"] .continue-watching:not(:has([data-picture~="4k"])),
+.catalog[data-kinds~="disc"][data-picture="uhd"] .continue-watching:not(:has([data-picture~="uhd"])),
+.catalog[data-kinds~="disc"][data-picture="1080p"] .continue-watching:not(:has([data-picture~="1080p"])),
+.catalog[data-kinds~="disc"][data-picture="bluray"] .continue-watching:not(:has([data-picture~="bluray"])),
+.catalog[data-kinds~="disc"][data-picture="dvd"] .continue-watching:not(:has([data-picture~="dvd"])) {
   display: none !important;
 }
 
@@ -1146,6 +1147,7 @@ button.col-option,
 .catalog:not([data-cols~="genres"]) [data-col="genres"],
 .catalog:not([data-cols~="format"]) [data-col="format"],
 .catalog:not([data-cols~="personal"]) [data-col="personal"],
+.catalog:not([data-cols~="watched"]) [data-col="watched"],
 .catalog:not([data-cols~="artist"]) [data-col="artist"],
 .catalog:not([data-cols~="album"]) [data-col="album"] {
   display: none;
@@ -1427,7 +1429,8 @@ button.col-option,
 .catalog[data-sort="status"][data-dir="asc"] [data-sort-ind="status"]::after,
 .catalog[data-sort="genres"][data-dir="asc"] [data-sort-ind="genres"]::after,
 .catalog[data-sort="artist"][data-dir="asc"] [data-sort-ind="artist"]::after,
-.catalog[data-sort="album"][data-dir="asc"] [data-sort-ind="album"]::after {
+.catalog[data-sort="album"][data-dir="asc"] [data-sort-ind="album"]::after,
+.catalog[data-sort="watched"][data-dir="asc"] [data-sort-ind="watched"]::after {
   content: '↑';
 }
 
@@ -1436,7 +1439,8 @@ button.col-option,
 .catalog[data-sort="status"][data-dir="desc"] [data-sort-ind="status"]::after,
 .catalog[data-sort="genres"][data-dir="desc"] [data-sort-ind="genres"]::after,
 .catalog[data-sort="artist"][data-dir="desc"] [data-sort-ind="artist"]::after,
-.catalog[data-sort="album"][data-dir="desc"] [data-sort-ind="album"]::after {
+.catalog[data-sort="album"][data-dir="desc"] [data-sort-ind="album"]::after,
+.catalog[data-sort="watched"][data-dir="desc"] [data-sort-ind="watched"]::after {
   content: '↓';
 }
 

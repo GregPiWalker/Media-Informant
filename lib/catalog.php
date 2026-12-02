@@ -507,6 +507,7 @@ final class CatalogRecord
                 'status' => $statusLabel,
                 'genres' => $genreLabel !== '' ? $genreLabel : '—',
                 'format' => $formatLabel !== '' ? $formatLabel : '—',
+                'watched' => catalog_watched_label(catalog_watched_stamp($item)),
             ],
             [
                 'title' => $grouped ? lower($seriesTitle) : lower($title),
@@ -516,6 +517,7 @@ final class CatalogRecord
                 'episode' => sprintf('%02d%03d', $season ?? 0, $episode ?? 0),
                 'format' => catalog_format_sort_key($formatLabel),
                 'personal' => catalog_personal_sort_key($personalRating),
+                'watched' => catalog_watched_sort_key(catalog_watched_stamp($item)),
             ],
             $genres,
             $status,
@@ -595,6 +597,46 @@ function catalog_watched_stamp(array $item): ?int
     }
     $stamp = (int) $stamp;
     return $stamp > 0 ? $stamp : null;
+}
+
+/** Relative time for the list column. The header already says Last watched. */
+function catalog_watched_label(?int $stamp): string
+{
+    if ($stamp === null || $stamp < 1) {
+        return '—';
+    }
+    if (function_exists('format_scanned_at')) {
+        $label = format_scanned_at($stamp);
+        if ($label !== '' && $label !== 'Never scanned') {
+            return $label;
+        }
+    }
+    return date('M j, Y', $stamp);
+}
+
+/** Unwatched sorts as 0 so it stays last in either direction. */
+function catalog_watched_sort_key(?int $stamp): string
+{
+    if ($stamp === null || $stamp < 1) {
+        return '0';
+    }
+    return '1' . sprintf('%010d', $stamp);
+}
+
+function catalog_sort_cmp(string $sa, string $sb, string $col, int $dir): int
+{
+    if ($col === 'watched') {
+        $aEmpty = $sa === '' || $sa[0] === '0';
+        $bEmpty = $sb === '' || $sb[0] === '0';
+        if ($aEmpty !== $bEmpty) {
+            return $aEmpty ? 1 : -1;
+        }
+    }
+    $cmp = strnatcasecmp($sa, $sb);
+    if ($cmp === 0) {
+        return 0;
+    }
+    return $cmp * $dir;
 }
 
 function catalog_personal_rating_value(array $item): ?int
@@ -944,6 +986,7 @@ function catalog_video_schema(): CatalogSchema
         new CatalogColumn('genres', 'Genres', 'text', false, false),
         new CatalogColumn('format', 'Picture format', 'text', false, false),
         new CatalogColumn('personal', 'Your rating', 'text', false, false),
+        new CatalogColumn('watched', 'Last watched', 'text', false, false),
     ]);
 }
 
@@ -1404,9 +1447,41 @@ function catalog_record_play_id(CatalogRecord $record): string
     return preg_match('/^[a-f0-9]{16}$/', $record->id) === 1 ? $record->id : '';
 }
 
-function catalog_group_sort_attrs(CatalogGroup $group): string
+function catalog_group_watched_stamp(CatalogGroup $group): ?int
+{
+    $resume = catalog_group_resume($group);
+    if ($resume === null) {
+        return null;
+    }
+    return $resume->watchedAt;
+}
+
+/** @param list<CatalogRecord> $records */
+function catalog_records_latest_watch(array $records): ?int
+{
+    $best = null;
+    foreach ($records as $record) {
+        if (!$record instanceof CatalogRecord || $record->watchedAt === null || $record->watchedAt < 1) {
+            continue;
+        }
+        if ($best === null || $record->watchedAt > $best) {
+            $best = $record->watchedAt;
+        }
+    }
+    return $best;
+}
+
+/** @return array<string, string> */
+function catalog_group_list_sort_keys(CatalogGroup $group): array
 {
     $keys = $group->head->sortKeys;
+    $keys['watched'] = catalog_watched_sort_key(catalog_group_watched_stamp($group));
+    return $keys;
+}
+
+function catalog_group_sort_attrs(CatalogGroup $group): string
+{
+    $keys = catalog_group_list_sort_keys($group);
     $keys['personal'] = catalog_personal_sort_key(catalog_group_best_personal($group));
     $keys['format'] = catalog_format_sort_key(catalog_group_format_label($group));
     $picture = catalog_group_picture_tokens($group);
@@ -1672,13 +1747,15 @@ function catalog_sort_groups(array $groups, CatalogPreferences $prefs): array
     $col = $prefs->sort;
     $dir = $prefs->dir === 'desc' ? -1 : 1;
     usort($groups, static function (CatalogGroup $a, CatalogGroup $b) use ($col, $dir): int {
-        $sa = $a->head->sortKeys[$col] ?? $a->head->sortKeys['title'] ?? '';
-        $sb = $b->head->sortKeys[$col] ?? $b->head->sortKeys['title'] ?? '';
-        $cmp = strnatcasecmp($sa, $sb);
-        if ($cmp === 0) {
-            $cmp = strnatcasecmp($a->head->sortKeys['title'] ?? '', $b->head->sortKeys['title'] ?? '');
+        $ak = catalog_group_list_sort_keys($a);
+        $bk = catalog_group_list_sort_keys($b);
+        $sa = $ak[$col] ?? $ak['title'] ?? '';
+        $sb = $bk[$col] ?? $bk['title'] ?? '';
+        $cmp = catalog_sort_cmp($sa, $sb, $col, $dir);
+        if ($cmp !== 0) {
+            return $cmp;
         }
-        return $cmp * $dir;
+        return strnatcasecmp($ak['title'] ?? '', $bk['title'] ?? '') * $dir;
     });
     return $groups;
 }
@@ -1751,7 +1828,7 @@ function catalog_list_entries(array $groups, CatalogPreferences $prefs): array
         $entries[] = [
             'type' => 'group',
             'group' => $group,
-            'sortKeys' => $group->head->sortKeys,
+            'sortKeys' => catalog_group_list_sort_keys($group),
         ];
     }
     foreach (catalog_folder_entries_from_groups($groups) as $entry) {
@@ -1762,11 +1839,11 @@ function catalog_list_entries(array $groups, CatalogPreferences $prefs): array
     usort($entries, static function (array $a, array $b) use ($col, $dir): int {
         $sa = (string) ($a['sortKeys'][$col] ?? $a['sortKeys']['title'] ?? '');
         $sb = (string) ($b['sortKeys'][$col] ?? $b['sortKeys']['title'] ?? '');
-        $cmp = strnatcasecmp($sa, $sb);
-        if ($cmp === 0) {
-            $cmp = strnatcasecmp((string) ($a['sortKeys']['title'] ?? ''), (string) ($b['sortKeys']['title'] ?? ''));
+        $cmp = catalog_sort_cmp($sa, $sb, $col, $dir);
+        if ($cmp !== 0) {
+            return $cmp;
         }
-        return $cmp * $dir;
+        return strnatcasecmp((string) ($a['sortKeys']['title'] ?? ''), (string) ($b['sortKeys']['title'] ?? '')) * $dir;
     });
     return $entries;
 }
@@ -1909,6 +1986,7 @@ function catalog_folder_entry(string $key, string $label, array $members): array
     $category = '';
     $personalBest = null;
     $formatLabel = '';
+    $watchedMax = 0;
     $pictureSet = [];
     foreach ($members as $group) {
         $search[] = $group->search();
@@ -1916,6 +1994,10 @@ function catalog_folder_entry(string $key, string $label, array $members): array
         $personal = catalog_group_best_personal($group);
         if ($personal !== null && ($personalBest === null || $personal > $personalBest)) {
             $personalBest = $personal;
+        }
+        $watched = catalog_group_watched_stamp($group);
+        if ($watched !== null && $watched > $watchedMax) {
+            $watchedMax = $watched;
         }
         $memberFormat = catalog_group_format_label($group);
         if ($formatLabel === '' && $memberFormat !== '' && $memberFormat !== '—') {
@@ -1959,6 +2041,7 @@ function catalog_folder_entry(string $key, string $label, array $members): array
             'genres' => $genres,
             'personal' => catalog_personal_sort_key($personalBest),
             'format' => catalog_format_sort_key($formatLabel),
+            'watched' => catalog_watched_sort_key($watchedMax > 0 ? $watchedMax : null),
         ],
         'picture' => catalog_picture_token_list($pictureSet),
     ];
@@ -1972,11 +2055,11 @@ function catalog_sort_records(array $records, CatalogPreferences $prefs): array
     usort($records, static function (CatalogRecord $a, CatalogRecord $b) use ($col, $dir): int {
         $sa = $a->sortKeys[$col] ?? $a->sortKeys['title'] ?? '';
         $sb = $b->sortKeys[$col] ?? $b->sortKeys['title'] ?? '';
-        $cmp = strnatcasecmp($sa, $sb);
-        if ($cmp === 0) {
-            $cmp = strnatcasecmp($a->sortKeys['title'] ?? '', $b->sortKeys['title'] ?? '');
+        $cmp = catalog_sort_cmp($sa, $sb, $col, $dir);
+        if ($cmp !== 0) {
+            return $cmp;
         }
-        return $cmp * $dir;
+        return strnatcasecmp($a->sortKeys['title'] ?? '', $b->sortKeys['title'] ?? '') * $dir;
     });
     return $records;
 }

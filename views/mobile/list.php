@@ -113,7 +113,7 @@ function catalog_personal_html(?int $rating, bool $inline = false): string
     return '<span class="' . $class . '" aria-label="Your rating ' . $n . ' of 5">' . $stars . '</span>';
 }
 
-function catalog_list_meta_cells(CatalogRecord $record, ?string $formatLabel = null, ?int $personal = null): void
+function catalog_list_meta_cells(CatalogRecord $record, ?string $formatLabel = null, ?int $personal = null, ?string $watchedLabel = null): void
 {
     $format = $formatLabel ?? (string) ($record->cells['format'] ?? '—');
     if ($format === '') {
@@ -124,16 +124,21 @@ function catalog_list_meta_cells(CatalogRecord $record, ?string $formatLabel = n
     if ($personalHtml === '') {
         $personalHtml = '—';
     }
+    $watched = $watchedLabel ?? (string) ($record->cells['watched'] ?? '—');
+    if ($watched === '') {
+        $watched = '—';
+    }
     echo '<td data-col="year">' . h((string) ($record->cells['year'] ?? '')) . '</td>';
     echo '<td data-col="status">' . h((string) ($record->cells['status'] ?? '')) . '</td>';
     echo '<td data-col="genres">' . catalog_genre_cell($record) . '</td>';
     echo '<td data-col="format">' . h($format) . '</td>';
     echo '<td data-col="personal">' . $personalHtml . '</td>';
+    echo '<td data-col="watched">' . h($watched) . '</td>';
 }
 
 function catalog_list_blank_meta(): void
 {
-    echo '<td data-col="year"></td><td data-col="status"></td><td data-col="genres"></td><td data-col="format"></td><td data-col="personal"></td>';
+    echo '<td data-col="year"></td><td data-col="status"></td><td data-col="genres"></td><td data-col="format"></td><td data-col="personal"></td><td data-col="watched"></td>';
 }
 
 function catalog_play_button(string $id, bool $full = false): string
@@ -273,7 +278,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
           </a>
         </div>
       </td>
-      <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
+      <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group), catalog_watched_label(catalog_group_watched_stamp($group))); ?>
     </tr>
         <?php
         ob_start();
@@ -309,7 +314,7 @@ function catalog_render_list_folder_child(CatalogGroup $group, string $parentId)
           <?= catalog_play_button(catalog_record_play_id($head)) ?>
         </div>
       </td>
-      <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
+      <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group), catalog_watched_label(catalog_group_watched_stamp($group))); ?>
     </tr>
     <?php
 }
@@ -446,7 +451,7 @@ $posterChoices = [
       <?php if (!empty($kodiOn)): ?>
       <p class="form-banner catalog-kodi-status" data-catalog-kodi-status hidden role="status"></p>
       <?php endif; ?>
-      <div class="kind-filter" role="group" aria-label="Picture format">
+      <div class="kind-filter" role="group" aria-label="Picture format" data-picture-filters>
         <?php foreach ($pictureFilters as $pictureToken):
             $pictureOn = $prefs->picture === $pictureToken;
             ?>
@@ -607,7 +612,7 @@ $posterChoices = [
                   <?= catalog_play_button((string) catalog_group_facts($group)['play_id']) ?>
                 </div>
               </td>
-              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
+              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group), catalog_watched_label(catalog_group_watched_stamp($group))); ?>
             </tr>
             <?php
             ob_start();
@@ -645,7 +650,7 @@ $posterChoices = [
                   <?= catalog_play_button((string) catalog_group_facts($group)['play_id']) ?>
                 </div>
               </td>
-              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
+              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group), catalog_watched_label(catalog_group_watched_stamp($group))); ?>
             </tr>
             <?php
             ob_start();
@@ -731,7 +736,7 @@ $posterChoices = [
                   <?php endif; ?>
                 </div>
               </td>
-              <?php catalog_list_meta_cells($first); ?>
+              <?php catalog_list_meta_cells($first, null, null, catalog_watched_label(catalog_records_latest_watch($parts))); ?>
             </tr>
             <?php
             ob_start();
@@ -793,7 +798,7 @@ $posterChoices = [
                   <?= catalog_play_button(catalog_record_play_id($head)) ?>
                 </div>
               </td>
-              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group)); ?>
+              <?php catalog_list_meta_cells($head, catalog_group_format_label($group), catalog_group_best_personal($group), catalog_watched_label(catalog_group_watched_stamp($group))); ?>
             </tr>
             <?php endif; ?>
             <?php endforeach; ?>

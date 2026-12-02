@@ -1210,7 +1210,7 @@
     function compareNodes(a, b, col, dir) {
       var av = sortValue(a, col);
       var bv = sortValue(b, col);
-      if (col === 'personal' || col === 'format') {
+      if (col === 'personal' || col === 'format' || col === 'watched') {
         var aEmpty = av.charAt(0) === '0';
         var bEmpty = bv.charAt(0) === '0';
         if (aEmpty !== bEmpty) return aEmpty ? 1 : -1;
@@ -1446,7 +1446,12 @@
       return !!watchSet.no;
     }
 
+    function discsSelected() {
+      return (' ' + (catalog.getAttribute('data-kinds') || '') + ' ').indexOf(' disc ') !== -1;
+    }
+
     function pictureAllowed(el) {
+      if (!discsSelected()) return true;
       var mode = catalog.getAttribute('data-picture') || 'all';
       if (!mode || mode === 'all') return true;
       var raw = el.getAttribute('data-picture');
@@ -1669,7 +1674,7 @@
         var watchParts = (catalog.getAttribute('data-watched') || 'yes no').trim().split(/\s+/);
         var watchNarrowed = watchParts.indexOf('yes') === -1 || watchParts.indexOf('no') === -1;
         var pictureMode = catalog.getAttribute('data-picture') || 'all';
-        var pictureNarrowed = pictureMode !== '' && pictureMode !== 'all';
+        var pictureNarrowed = discsSelected() && pictureMode !== '' && pictureMode !== 'all';
         var showEmpty = visible === 0 && (query || (catalog.getAttribute('data-kinds') || '') === '' || watchNarrowed || pictureNarrowed || (view === 'genre' && catalog.querySelector('[data-genre-card]')));
         empty.hidden = !showEmpty;
         if (showEmpty) empty.textContent = query ? 'No titles match that search.' : 'No titles match that filter.';
