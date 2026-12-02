@@ -143,18 +143,45 @@ function catalog_list_blank_meta(): void
 
 function catalog_play_button(string $id, bool $full = false): string
 {
-    if ($id === '' || preg_match('/^[a-f0-9]{16}$/', $id) !== 1) {
+    if ($id === '' || preg_match('/^[a-f0-9]{16}$/', $id) !== 1 || !function_exists('play_attr_html')) {
         return '';
     }
-    if (!function_exists('kodi_enabled') || !kodi_enabled()) {
+    $attrs = play_attr_html($id);
+    if ($attrs === '') {
         return '';
     }
-    $label = function_exists('kodi_play_label') ? kodi_play_label() : 'Play on Kodi';
-    $text = $full ? $label : 'Play';
-    $url = app_href('video/play-kodi.php');
-    $class = 'btn btn-ghost catalog-row-play' . ($full ? '' : ' catalog-play-compact');
-    return '<button type="button" class="' . $class . '" data-kodi-play data-kodi-id="'
-        . h($id) . '" data-kodi-url="' . h($url) . '" aria-label="' . h($label) . '">' . h($text) . '</button>';
+    $engines = function_exists('play_markup_engines') ? play_markup_engines() : [];
+    $visible = false;
+    $default = function_exists('play_default_id') ? play_default_id() : '';
+    $aria = 'Play';
+    $kodiAttrs = '';
+    foreach ($engines as $engine) {
+        $eid = (string) ($engine['id'] ?? '');
+        if (!empty($engine['available'])) {
+            $visible = true;
+        }
+        if ($default !== '' && $eid === $default) {
+            $aria = (string) ($engine['label'] ?? $aria);
+        }
+        if ($eid === 'kodi' && !empty($engine['available'])) {
+            $kodiAttrs = ' data-kodi-play data-kodi-id="' . h($id) . '" data-kodi-url="' . h((string) play_engine_url('kodi')) . '"';
+        }
+    }
+    if ($default === '' || $aria === 'Play') {
+        foreach ($engines as $engine) {
+            if ((string) ($engine['client'] ?? '') === 'ios') {
+                $aria = (string) ($engine['label'] ?? 'Play in VLC');
+                break;
+            }
+        }
+    }
+    $needs = $visible ? '' : ' data-play-needs-ios';
+    $class = 'btn btn-ghost catalog-row-play catalog-play-compact';
+    if ($full) {
+        $class .= ' catalog-play-wide';
+    }
+    return '<button type="button" class="' . $class . '" data-play-control' . $attrs . $kodiAttrs . $needs
+        . ' aria-label="' . h($aria) . '">Play</button>';
 }
 
 /** @param array<string, string> $keys */
@@ -334,17 +361,6 @@ if ($genreFocus !== '') {
     }
 }
 $kodiOn = function_exists('kodi_enabled') && kodi_enabled();
-$kodiPlayLabel = 'Play on Kodi';
-if ($kodiOn && function_exists('kodi_selected_host')) {
-    $kodiPlayHost = kodi_selected_host();
-    $kodiPlayName = is_array($kodiPlayHost) ? trim((string) ($kodiPlayHost['name'] ?? '')) : '';
-    if ($kodiPlayName === '' && is_array($kodiPlayHost)) {
-        $kodiPlayName = trim((string) ($kodiPlayHost['host'] ?? ''));
-    }
-    if ($kodiPlayName !== '') {
-        $kodiPlayLabel = 'Play on ' . $kodiPlayName;
-    }
-}
 $posterChoices = [
     ['title', 'asc', 'Title A–Z'],
     ['title', 'desc', 'Title Z–A'],
@@ -448,9 +464,7 @@ $posterChoices = [
           $pictureFilters[] = $prefs->picture;
       }
       ?>
-      <?php if (!empty($kodiOn)): ?>
       <p class="form-banner catalog-kodi-status" data-catalog-kodi-status hidden role="status"></p>
-      <?php endif; ?>
       <div class="kind-filter" role="group" aria-label="Picture format" data-picture-filters>
         <?php foreach ($pictureFilters as $pictureToken):
             $pictureOn = $prefs->picture === $pictureToken;
@@ -894,10 +908,8 @@ $posterChoices = [
         <p class="quick-sheet-meta" data-quick-meta></p>
         <p class="quick-sheet-blurb" data-quick-blurb hidden></p>
         <div class="quick-sheet-actions">
-          <?php if ($kodiOn): ?>
-          <button type="button" class="btn btn-accent" data-kodi-play data-kodi-id="" data-kodi-url="<?= h(app_href('video/play-kodi.php')) ?>" hidden><?= h($kodiPlayLabel) ?></button>
+          <button type="button" class="btn btn-accent catalog-play-compact" data-play-control<?= function_exists('play_attr_html') ? play_attr_html('') : '' ?> hidden>Play</button>
           <p class="form-banner quick-sheet-status" data-kodi-status hidden role="status"></p>
-          <?php endif; ?>
           <a class="btn btn-ghost" data-quick-details href="#">Details</a>
           <button type="button" class="btn btn-ghost" data-quick-watch>Mark watched</button>
           <button type="button" class="btn btn-ghost" data-quick-close>Close</button>

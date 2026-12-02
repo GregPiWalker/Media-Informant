@@ -383,6 +383,17 @@ if ($configTab !== 'video' && $configTab !== 'music' && $configTab !== 'general'
     <section class="form-section">
       <h2>Kodi</h2>
       <p class="hint">Optional. Add each Kodi player, such as an NVIDIA Shield, that should be able to play a file from a title page. Leave every row blank to hide Play on Kodi. Name is the label you pick. Host is an IP address or hostname, without http://. Port defaults to 8080. Username and password are optional and are sent only as Basic Auth to that player.</p>
+      <?php $playDefault = function_exists('settings_play_default_value') ? settings_play_default_value($settings['play_default'] ?? 'auto') : 'auto'; ?>
+      <div class="play-default" role="radiogroup" aria-label="Default play action">
+        <span class="field-label">Default play action</span>
+        <?php foreach (['auto' => 'Automatic', 'kodi' => 'Prefer Kodi', 'vlc' => 'Prefer VLC on iPhone and iPad'] as $playValue => $playLabel): ?>
+        <label class="grok-toggle">
+          <input type="radio" name="play_default" value="<?= h($playValue) ?>"<?= $playDefault === $playValue ? ' checked' : '' ?>>
+          <span><?= h($playLabel) ?></span>
+        </label>
+        <?php endforeach; ?>
+      </div>
+      <p class="hint">Automatic plays on Kodi when a player is configured, and on VLC on an iPhone or iPad otherwise. Prefer Kodi does the same, and uses VLC on those devices only when no player is configured. Prefer VLC uses VLC on an iPhone or iPad when the file can be opened, and Kodi otherwise. The title page always shows every available play button. A tap in the list uses the default. A long-press or right-click on that same control lists every available choice.</p>
       <div class="folder-list" data-kodi-list>
         <?php foreach ($kodiRows as $kodiRow): ?>
         <?php config_kodi_row($kodiRow); ?>

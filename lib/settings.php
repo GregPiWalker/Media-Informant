@@ -61,6 +61,8 @@ function settings_defaults(): array
         'kodi_macrodroid_port' => 9091,
         'kodi_macrodroid_path' => '/launch-kodi',
         'kodi_macrodroid_delay' => 3,
+        'play_default' => 'auto',
+        'stream_secret' => '',
     ];
 }
 
@@ -636,7 +638,21 @@ function settings_normalize(array $data): array
         'kodi_macrodroid_port' => $macro['port'],
         'kodi_macrodroid_path' => $macro['path'],
         'kodi_macrodroid_delay' => $macro['delay'],
+        'play_default' => settings_play_default_value($data['play_default'] ?? $defaults['play_default']),
+        'stream_secret' => settings_stream_secret_value($data['stream_secret'] ?? ''),
     ];
+}
+
+function settings_play_default_value(mixed $value): string
+{
+    $mode = strtolower(trim((string) $value));
+    return $mode === 'kodi' || $mode === 'vlc' ? $mode : 'auto';
+}
+
+function settings_stream_secret_value(mixed $value): string
+{
+    $secret = strtolower(trim((string) $value));
+    return preg_match('/^[a-f0-9]{64}$/', $secret) === 1 ? $secret : '';
 }
 
 function settings_catalog_mode_value(mixed $value): string

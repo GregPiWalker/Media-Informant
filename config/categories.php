@@ -26,6 +26,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         'xai_api_key' => $current['xai_api_key'] ?? '',
         'show_hidden' => !empty($current['show_hidden']),
         'catalog_mode' => $current['catalog_mode'] ?? 'both',
+        'kodi_hosts' => $current['kodi_hosts'] ?? [],
+        'kodi_path_prefix' => $current['kodi_path_prefix'] ?? '',
+        'kodi_macrodroid' => $current['kodi_macrodroid'] ?? false,
+        'kodi_macrodroid_port' => $current['kodi_macrodroid_port'] ?? 9091,
+        'kodi_macrodroid_path' => $current['kodi_macrodroid_path'] ?? '/launch-kodi',
+        'kodi_macrodroid_delay' => $current['kodi_macrodroid_delay'] ?? 3,
+        'play_default' => $current['play_default'] ?? 'auto',
+        'stream_secret' => $current['stream_secret'] ?? '',
     ];
     if (!is_array($payload['video_category_ids'])) {
         $payload['video_category_ids'] = [];

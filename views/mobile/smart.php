@@ -17,7 +17,7 @@ if ($stateJson === false) {
 render_start('Smart Search · Media Informant');
 render_header(['section' => 'video', 'branches' => true]);
 ?>
-<main class="page smart-search-page" data-smart-search data-configured="<?= $configured ? '1' : '0' ?>" data-run-url="<?= h(app_href('video/smart-run.php')) ?>" data-kodi-url="<?= h(app_href('video/play-kodi.php')) ?>" data-kodi="<?= $kodiOn ? '1' : '0' ?>" data-kodi-label="<?= h($kodiPlayLabel) ?>">
+<main class="page smart-search-page" data-smart-search data-configured="<?= $configured ? '1' : '0' ?>" data-run-url="<?= h(app_href('video/smart-run.php')) ?>" data-kodi-url="<?= h(app_href('video/play-kodi.php')) ?>" data-kodi="<?= $kodiOn ? '1' : '0' ?>" data-kodi-label="<?= h($kodiPlayLabel) ?>"<?= function_exists('play_attr_html') ? play_attr_html('') : '' ?>>
   <?php if (!$configured): ?>
   <section class="empty-state">
     <h1>Smart Search</h1>

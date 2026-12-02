@@ -854,20 +854,27 @@
     }
     var playName = (pick.textContent || '').replace(/^\s+|\s+$/g, '');
     if (playName) {
-      var plays = document.querySelectorAll('[data-kodi-play]');
       var playLabel = 'Play on ' + playName;
+      var plays = document.querySelectorAll('[data-kodi-play]');
       for (var p = 0; p < plays.length; p++) {
-        plays[p].setAttribute('aria-label', playLabel);
-        if (!plays[p].classList.contains('catalog-play-compact')) plays[p].textContent = playLabel;
+        if (!plays[p].hasAttribute('data-play-control')) plays[p].setAttribute('aria-label', playLabel);
+        if (!plays[p].classList.contains('catalog-play-compact') && !plays[p].hasAttribute('data-play-control')) {
+          plays[p].textContent = playLabel;
+        }
       }
       var labeled = document.querySelectorAll('[data-kodi-label]');
       for (var q = 0; q < labeled.length; q++) labeled[q].setAttribute('data-kodi-label', playLabel);
+      var engineLabels = document.querySelectorAll('[data-play-label-kodi]');
+      for (var e = 0; e < engineLabels.length; e++) engineLabels[e].setAttribute('data-play-label-kodi', playLabel);
+      var defaults = document.querySelectorAll('[data-play-control][data-play-default="kodi"]');
+      for (var d = 0; d < defaults.length; d++) defaults[d].setAttribute('aria-label', playLabel);
     }
   });
 
   document.addEventListener('click', function (event) {
     var play = event.target.closest('[data-kodi-play]');
     if (!play || !window.fetch) return;
+    if (play.hasAttribute('data-play-control') || play.hasAttribute('data-play-engine')) return;
     event.preventDefault();
     if (play.disabled) return;
     var url = play.getAttribute('data-kodi-url') || '';
@@ -911,6 +918,318 @@
       .then(function () {
         play.disabled = false;
       });
+  });
+
+  function playPreference() {
+    return document.documentElement.getAttribute('data-play-pref') || 'auto';
+  }
+
+  function playIsIos() {
+    return document.documentElement.getAttribute('data-ios') === '1';
+  }
+
+  function playEngineIds(node) {
+    if (!node) return [];
+    return (node.getAttribute('data-play-engines') || '').split(/\s+/);
+  }
+
+  function playEngineAllowed(node, id) {
+    if (!id || !node) return false;
+    if (playEngineIds(node).indexOf(id) === -1) return false;
+    var client = node.getAttribute('data-play-client-' + id) || '';
+    if (client === 'ios' && !playIsIos()) return false;
+    return true;
+  }
+
+  function playChoose(pref, hasKodi, hasVlc) {
+    if (pref === 'vlc') {
+      if (hasVlc) return 'vlc';
+      if (hasKodi) return 'kodi';
+      return '';
+    }
+    if (pref === 'kodi') {
+      if (hasKodi) return 'kodi';
+      if (hasVlc) return 'vlc';
+      return '';
+    }
+    if (hasKodi) return 'kodi';
+    if (hasVlc) return 'vlc';
+    return '';
+  }
+
+  function playSyncControl(node) {
+    if (!node) return;
+    var ids = playEngineIds(node);
+    var hasKodi = ids.indexOf('kodi') !== -1;
+    var hasVlc = ids.indexOf('vlc') !== -1 && playIsIos();
+    var chosen = playChoose(playPreference(), hasKodi, hasVlc);
+    if (!chosen && node.hasAttribute('data-play-needs-ios') && ids.indexOf('vlc') !== -1) chosen = 'vlc';
+    if (chosen) node.setAttribute('data-play-default', chosen);
+    if (node.hasAttribute('data-play-control')) {
+      node.setAttribute('aria-label', chosen ? (node.getAttribute('data-play-label-' + chosen) || 'Play') : 'Play');
+    }
+  }
+
+  function playSyncControls() {
+    var nodes = document.querySelectorAll('[data-play-engines]');
+    var i;
+    for (i = 0; i < nodes.length; i++) playSyncControl(nodes[i]);
+  }
+
+  function playCopyEngines(from, to, id) {
+    if (!from || !to) return;
+    var engines = from.getAttribute('data-play-engines') || '';
+    to.setAttribute('data-play-engines', engines);
+    var ids = engines.split(/\s+/);
+    var i;
+    for (i = 0; i < ids.length; i++) {
+      var eid = ids[i];
+      if (!eid) continue;
+      var client = from.getAttribute('data-play-client-' + eid);
+      var label = from.getAttribute('data-play-label-' + eid);
+      var url = from.getAttribute('data-play-url-' + eid);
+      if (client) to.setAttribute('data-play-client-' + eid, client);
+      if (label) to.setAttribute('data-play-label-' + eid, label);
+      if (url) to.setAttribute('data-play-url-' + eid, url);
+    }
+    if (id) to.setAttribute('data-play-id', id);
+    var preset = from.getAttribute('data-play-default') || '';
+    if (preset) to.setAttribute('data-play-default', preset);
+    playSyncControl(to);
+  }
+
+  var playMenu = null;
+  var playMenuSource = null;
+  var playSuppressClick = false;
+
+  function playArmSuppress() {
+    playSuppressClick = true;
+    window.setTimeout(function () {
+      playSuppressClick = false;
+    }, 450);
+  }
+
+  function playCloseMenu() {
+    if (!playMenu) return;
+    playMenu.hidden = true;
+    while (playMenu.firstChild) playMenu.removeChild(playMenu.firstChild);
+    playMenuSource = null;
+  }
+
+  function playEnsureMenu() {
+    if (playMenu) return playMenu;
+    playMenu = document.createElement('div');
+    playMenu.className = 'play-menu';
+    playMenu.setAttribute('data-play-menu-panel', '');
+    playMenu.setAttribute('role', 'menu');
+    playMenu.setAttribute('aria-label', 'Play');
+    playMenu.hidden = true;
+    document.body.appendChild(playMenu);
+    return playMenu;
+  }
+
+  function playHold(button) {
+    button._playMenuHold = true;
+    if (button._playMenuTimer) window.clearTimeout(button._playMenuTimer);
+    button._playMenuTimer = window.setTimeout(function () {
+      button._playMenuHold = false;
+      button._playMenuTimer = 0;
+    }, 700);
+  }
+
+  function playOpenMenu(button, x, y) {
+    if (!button) return;
+    var ids = playEngineIds(button);
+    var items = [];
+    var i;
+    for (i = 0; i < ids.length; i++) {
+      if (!playEngineAllowed(button, ids[i])) continue;
+      items.push({
+        id: ids[i],
+        label: button.getAttribute('data-play-label-' + ids[i]) || ids[i]
+      });
+    }
+    if (!items.length) return;
+    var menu = playEnsureMenu();
+    while (menu.firstChild) menu.removeChild(menu.firstChild);
+    for (i = 0; i < items.length; i++) {
+      var item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'play-menu-item';
+      item.setAttribute('role', 'menuitem');
+      item.setAttribute('data-play-engine', items[i].id);
+      item.textContent = items[i].label;
+      menu.appendChild(item);
+    }
+    playMenuSource = button;
+    menu.hidden = false;
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    var width = menu.offsetWidth;
+    var height = menu.offsetHeight;
+    var left = typeof x === 'number' ? x : 8;
+    var top = typeof y === 'number' ? y : 8;
+    var maxLeft = window.innerWidth - width - 8;
+    var maxTop = window.innerHeight - height - 8;
+    if (left > maxLeft) left = maxLeft;
+    if (top > maxTop) top = maxTop;
+    if (left < 8) left = 8;
+    if (top < 8) top = 8;
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    playHold(button);
+    playArmSuppress();
+  }
+
+  function playStatusFor(button) {
+    var scope = null;
+    if (button && button.closest) {
+      scope = button.closest('[data-kodi-scope]') || button.closest('[data-quick-sheet]') || button.closest('.detail-stage') || button.closest('[data-play-scope]');
+    }
+    var status = scope ? scope.querySelector('[data-kodi-status]') : null;
+    if (!status) status = document.querySelector('[data-catalog-kodi-status]');
+    if (!status) status = document.querySelector('[data-kodi-status]');
+    return status;
+  }
+
+  function playLaunch(engine, source) {
+    if (!engine || !source || !window.fetch || source.disabled) return;
+    var id = source.getAttribute('data-play-id') || source.getAttribute('data-kodi-id') || '';
+    var url = source.getAttribute('data-play-url-' + engine) || '';
+    if (engine === 'kodi' && !url) url = source.getAttribute('data-kodi-url') || '';
+    var status = playStatusFor(source);
+    var statusScoped = '';
+    if (status && status.classList.contains('smart-hit-status')) statusScoped = ' smart-hit-status';
+    function paint(kind, text) {
+      if (!status) return;
+      status.hidden = false;
+      status.className = 'form-banner' + (kind ? ' ' + kind : '') + statusScoped;
+      status.setAttribute('role', kind === 'is-error' ? 'alert' : 'status');
+      status.textContent = text;
+    }
+    if (!url || !id) {
+      paint('is-error', 'This item has no file to play.');
+      return;
+    }
+    source.disabled = true;
+    var pending = engine === 'kodi' ? 'Sending to Kodi\u2026' : (engine === 'vlc' ? 'Opening VLC\u2026' : 'Opening\u2026');
+    var fail = engine === 'kodi' ? 'Kodi did not start playback.' : 'Playback did not start.';
+    var unreachable = engine === 'kodi' ? 'Could not reach Kodi.' : 'Could not start playback.';
+    paint('', pending);
+    var body = new FormData();
+    body.append('id', id);
+    if (engine === 'vlc' && playIsIos()) body.append('ios', '1');
+    fetch(url, { method: 'POST', body: body, credentials: 'same-origin' })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        var ok = !!(data && data.ok);
+        if (ok && data.url) {
+          paint('is-ok', (data && data.message) || 'Opening VLC\u2026');
+          if (window.mediaCatalogAfterPlay) window.mediaCatalogAfterPlay(id);
+          document.documentElement.setAttribute('data-play-return', '1');
+          window.location.href = data.url;
+          return;
+        }
+        paint(ok ? 'is-ok' : 'is-error', ok ? ((data && data.message) || 'Playing.') : ((data && data.error) || fail));
+        if (ok && window.mediaCatalogAfterPlay) window.mediaCatalogAfterPlay(id);
+      })
+      .catch(function () {
+        paint('is-error', unreachable);
+      })
+      .then(function () {
+        source.disabled = false;
+      });
+  }
+
+  document.addEventListener('click', function (event) {
+    var menuItem = event.target.closest('[data-play-menu-panel] [data-play-engine]');
+    if (menuItem) {
+      event.preventDefault();
+      if (playSuppressClick) return;
+      var menuEngine = menuItem.getAttribute('data-play-engine') || '';
+      var menuSource = playMenuSource;
+      playCloseMenu();
+      if (menuSource) playLaunch(menuEngine, menuSource);
+      return;
+    }
+    var direct = event.target.closest('[data-play-engine]');
+    if (direct) {
+      event.preventDefault();
+      playCloseMenu();
+      playLaunch(direct.getAttribute('data-play-engine') || '', direct);
+      return;
+    }
+    var control = event.target.closest('[data-play-control]');
+    if (control) {
+      event.preventDefault();
+      if (control._playMenuHold) {
+        control._playMenuHold = false;
+        return;
+      }
+      playCloseMenu();
+      playLaunch(control.getAttribute('data-play-default') || '', control);
+      return;
+    }
+    if (playMenu && !playMenu.hidden) playCloseMenu();
+  });
+
+  document.addEventListener('contextmenu', function (event) {
+    var button = event.target.closest('[data-play-control]');
+    if (!button) return;
+    event.preventDefault();
+    playOpenMenu(button, event.clientX, event.clientY);
+  });
+
+  document.addEventListener('pointerdown', function (event) {
+    var button = event.target.closest('[data-play-control]');
+    if (!button) return;
+    if (event.button != null && event.button !== 0) return;
+    button._playMenuHold = false;
+    var x = event.clientX;
+    var y = event.clientY;
+    var moved = false;
+    if (button._playPressTimer) window.clearTimeout(button._playPressTimer);
+    button._playPressTimer = window.setTimeout(function () {
+      button._playPressTimer = 0;
+      if (moved) return;
+      playOpenMenu(button, x, y);
+    }, 500);
+    function move(ev) {
+      if (Math.abs(ev.clientX - x) > 12 || Math.abs(ev.clientY - y) > 12) {
+        moved = true;
+        if (button._playPressTimer) {
+          window.clearTimeout(button._playPressTimer);
+          button._playPressTimer = 0;
+        }
+      }
+    }
+    function end() {
+      if (button._playPressTimer) {
+        window.clearTimeout(button._playPressTimer);
+        button._playPressTimer = 0;
+      }
+      button.removeEventListener('pointermove', move);
+      button.removeEventListener('pointerup', end);
+      button.removeEventListener('pointercancel', end);
+    }
+    button.addEventListener('pointermove', move);
+    button.addEventListener('pointerup', end);
+    button.addEventListener('pointercancel', end);
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (!playMenu || playMenu.hidden) return;
+    if (event.key !== 'Escape' && event.keyCode !== 27) return;
+    event.preventDefault();
+    playCloseMenu();
+  });
+
+  window.addEventListener('scroll', playCloseMenu, true);
+
+  window.addEventListener('pageshow', function (event) {
+    if (!event.persisted) return;
+    if (document.documentElement.getAttribute('data-play-return') !== '1') return;
+    window.location.reload();
   });
 
   document.addEventListener('click', function (event) {
@@ -2720,7 +3039,7 @@
       var meta = sheet.querySelector('[data-quick-meta]');
       var blurb = sheet.querySelector('[data-quick-blurb]');
       var details = sheet.querySelector('[data-quick-details]');
-      var play = sheet.querySelector('[data-kodi-play]');
+      var play = sheet.querySelector('[data-play-control]');
       var status = sheet.querySelector('[data-kodi-status]');
       if (title) title.textContent = card.getAttribute('data-quick-title') || '';
       if (meta) meta.textContent = quickBits(card);
@@ -2732,13 +3051,16 @@
       if (details) details.setAttribute('href', card.getAttribute('data-quick-href') || card.getAttribute('href') || '#');
       if (play) {
         var playId = card.getAttribute('data-quick-play') || '';
-        if (catalog.getAttribute('data-kodi') === '1' && playId) {
-          play.setAttribute('data-kodi-id', playId);
-          play.hidden = false;
-        } else {
-          play.setAttribute('data-kodi-id', '');
-          play.hidden = true;
+        play.setAttribute('data-play-id', playId);
+        if (play.hasAttribute('data-kodi-id')) play.setAttribute('data-kodi-id', playId);
+        playSyncControl(play);
+        var allowed = false;
+        var engines = playEngineIds(play);
+        var ei;
+        for (ei = 0; ei < engines.length; ei++) {
+          if (playEngineAllowed(play, engines[ei])) allowed = true;
         }
+        play.hidden = !(playId && allowed);
       }
       if (status) {
         status.hidden = true;
@@ -2839,7 +3161,7 @@
       }
       var card = event.target.closest('[data-quick]');
       if (!card || !catalog.contains(card)) return;
-      if (event.target.closest('[data-kodi-play]')) return;
+      if (event.target.closest('[data-kodi-play], [data-play-control]')) return;
       var innerLink = event.target.closest('a');
       if (innerLink && innerLink !== card) return;
       if (card._holdFired || card._holdMoved) {
@@ -5245,16 +5567,26 @@
         overview.textContent = smartText(card.overview);
         copy.appendChild(overview);
       }
-      if (smartRoot.getAttribute('data-kodi') === '1' && card.play_id) {
+      var smartEngines = playEngineIds(smartRoot);
+      var smartCanPlay = false;
+      var spi;
+      for (spi = 0; spi < smartEngines.length; spi++) {
+        if (playEngineAllowed(smartRoot, smartEngines[spi])) smartCanPlay = true;
+      }
+      if (smartCanPlay && card.play_id) {
         var scope = document.createElement('div');
         scope.setAttribute('data-kodi-scope', '');
         var play = document.createElement('button');
         play.type = 'button';
-        play.className = 'btn btn-accent smart-hit-play';
-        play.setAttribute('data-kodi-play', '');
-        play.setAttribute('data-kodi-id', card.play_id);
-        play.setAttribute('data-kodi-url', smartRoot.getAttribute('data-kodi-url') || '');
-        play.textContent = smartRoot.getAttribute('data-kodi-label') || 'Play on Kodi';
+        play.className = 'btn btn-ghost catalog-play-compact smart-hit-play';
+        play.setAttribute('data-play-control', '');
+        play.textContent = 'Play';
+        playCopyEngines(smartRoot, play, card.play_id);
+        if (smartRoot.getAttribute('data-kodi') === '1') {
+          play.setAttribute('data-kodi-play', '');
+          play.setAttribute('data-kodi-id', card.play_id);
+          play.setAttribute('data-kodi-url', smartRoot.getAttribute('data-play-url-kodi') || smartRoot.getAttribute('data-kodi-url') || '');
+        }
         var status = document.createElement('p');
         status.className = 'form-banner smart-hit-status';
         status.setAttribute('data-kodi-status', '');
@@ -5435,4 +5767,6 @@
       });
     }
   }
+
+  playSyncControls();
 })();

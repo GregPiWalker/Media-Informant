@@ -114,6 +114,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $payload['kodi_macrodroid_path'] = $current['kodi_macrodroid_path'] ?? '/launch-kodi';
         $payload['kodi_macrodroid_delay'] = $current['kodi_macrodroid_delay'] ?? 3;
     }
+    $payload['play_default'] = array_key_exists('play_default', $_POST)
+        ? $_POST['play_default']
+        : ($current['play_default'] ?? 'auto');
+    $payload['stream_secret'] = $current['stream_secret'] ?? '';
     if (!is_array($payload['video_root_categories'])) {
         $payload['video_root_categories'] = [];
     }

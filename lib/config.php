@@ -83,6 +83,7 @@ require_once __DIR__ . '/log.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/settings.php';
 require_once __DIR__ . '/kodi.php';
+require_once __DIR__ . '/play.php';
 settings_enforce_catalog();
 define('VIDEO_EXTENSIONS', ['mkv', 'mp4', 'avi', 'm4v', 'mov', 'wmv', 'ts', 'm2ts']);
 define('AUDIO_EXTENSIONS', ['mp3', 'flac', 'm4a', 'aac', 'ogg', 'wma', 'wav', 'aiff']);
@@ -275,7 +276,9 @@ function render_start(string $title): void
     $themeColor = $resolved === 'dark' ? '#2c2c31' : '#ffffff';
     header('Content-Type: text/html; charset=UTF-8');
     echo '<!DOCTYPE html>' . "\n";
-    echo '<html lang="en" data-theme="' . h($resolved) . '" data-theme-pref="' . h($pref) . '" data-shell="' . h(app_shell()) . '">' . "\n";
+    $playPref = function_exists('play_default_preference') ? play_default_preference() : 'auto';
+    $iosMark = function_exists('play_client_is_ios') && play_client_is_ios() ? ' data-ios="1"' : '';
+    echo '<html lang="en" data-theme="' . h($resolved) . '" data-theme-pref="' . h($pref) . '" data-shell="' . h(app_shell()) . '" data-play-pref="' . h($playPref) . '"' . $iosMark . '>' . "\n";
     ?>
 <head>
 <meta charset="utf-8">
@@ -309,6 +312,11 @@ function render_start(string $title): void
   root.setAttribute('data-shell', shell);
   try { localStorage.setItem('media_shell', shell); } catch (e) {}
   document.cookie = 'media_shell=' + encodeURIComponent(shell) + ';path=/;max-age=31536000;SameSite=Lax';
+  var ua = navigator.userAgent || '';
+  var touch = navigator.maxTouchPoints || 0;
+  if (/iPhone|iPad|iPod/.test(ua) || (ua.indexOf('Macintosh') !== -1 && touch > 1)) {
+    root.setAttribute('data-ios', '1');
+  }
 })();
 </script>
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -319,7 +327,7 @@ function render_start(string $title): void
 <link rel="icon" type="image/png" href="<?= h(app_href('images/' . rawurlencode('informant logo - light theme_160.png'))) ?>">
 <link rel="icon" type="image/png" href="<?= h(app_href('images/' . rawurlencode('informant logo - light theme_160.png'))) ?>" media="(prefers-color-scheme: light)">
 <link rel="icon" type="image/png" href="<?= h(app_href('images/' . rawurlencode('informant logo - dark theme_160.png'))) ?>" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="<?= h(app_href('assets/mobile.css')) ?>?v=97">
+<link rel="stylesheet" href="<?= h(app_href('assets/mobile.css')) ?>?v=98">
 </head>
 <body>
 <?php
@@ -534,7 +542,7 @@ function render_end(): void
     <ol class="log-console-list" data-log-list></ol>
   </div>
 </div>
-<script src="<?= h(app_href('assets/app.js')) ?>?v=105" defer></script>
+<script src="<?= h(app_href('assets/app.js')) ?>?v=106" defer></script>
 </body>
 </html>
 <?php
