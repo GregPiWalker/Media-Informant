@@ -111,8 +111,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         $payload['kodi_path_prefix'] = $current['kodi_path_prefix'] ?? '';
         $payload['kodi_macrodroid'] = $current['kodi_macrodroid'] ?? false;
         $payload['kodi_macrodroid_port'] = $current['kodi_macrodroid_port'] ?? 9091;
-        $payload['kodi_macrodroid_path'] = $current['kodi_macrodroid_path'] ?? '/launch-kodi';
-        $payload['kodi_macrodroid_delay'] = $current['kodi_macrodroid_delay'] ?? 3;
+        $payload['kodi_macrodroid_path'] = $current['kodi_macrodroid_path'] ?? '/Kodi';
+        $payload['kodi_macrodroid_delay'] = $current['kodi_macrodroid_delay'] ?? 5;
     }
     $payload['play_default'] = array_key_exists('play_default', $_POST)
         ? $_POST['play_default']

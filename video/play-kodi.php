@@ -68,7 +68,7 @@ if (kodi_macrodroid_enabled()) {
             $waitName = 'Kodi';
         }
         if (function_exists('app_log')) {
-            app_log('kodi', 'Waiting ' . $delay . 's after the MacroDroid signal before Player.Open on ' . $waitName . '.');
+            app_log('kodi', 'Waiting ' . $delay . 's after the launcher signal before Player.Open on ' . $waitName . '.');
         }
         sleep($delay);
     }

@@ -299,15 +299,15 @@ function kodi_macrodroid_port(): int
 function kodi_macrodroid_path(): string
 {
     $path = trim((string) (settings_get()['kodi_macrodroid_path'] ?? ''));
-    if ($path === '' || !str_starts_with($path, '/')) {
-        return '/launch-kodi';
+    if ($path === '' || $path === '/launch-kodi' || !str_starts_with($path, '/')) {
+        return '/Kodi';
     }
     return $path;
 }
 
 function kodi_macrodroid_delay(): int
 {
-    $delay = (int) (settings_get()['kodi_macrodroid_delay'] ?? 3);
+    $delay = (int) (settings_get()['kodi_macrodroid_delay'] ?? 5);
     if ($delay < 0) {
         return 0;
     }
@@ -327,7 +327,8 @@ function kodi_macrodroid_snippet(string $raw): string
 }
 
 /**
- * GET the MacroDroid HTTP trigger on the selected Kodi player's address.
+ * GET the launcher path on the selected Kodi player's address.
+ * The JSON body is logged as a short snippet and is not parsed.
  * A network failure is logged and does not throw. Playback still continues.
  *
  * @param array{id?: string, name?: string, host?: string, port?: int, user?: string, pass?: string} $host
@@ -345,7 +346,7 @@ function kodi_macrodroid_signal(array $host): array
     $url = 'http://' . kodi_http_host($target) . ':' . $port . $path;
     $fail = static function (string $error, int $status = 0) use ($name, $target, $port, $url): array {
         if (function_exists('app_log')) {
-            app_log('kodi', 'MacroDroid signal to ' . $name . ' failed: ' . $error . ' ' . $url, [
+            app_log('kodi', 'Launcher signal to ' . $name . ' failed: ' . $error . ' ' . $url, [
                 'host' => $target,
                 'port' => $port,
                 'status' => $status,
@@ -387,7 +388,7 @@ function kodi_macrodroid_signal(array $host): array
         }
         return $fail($reason, $status);
     }
-    $message = 'MacroDroid signal to ' . $name . ': HTTP ' . $status . '. ' . $url;
+    $message = 'Launcher signal to ' . $name . ': HTTP ' . $status . '. ' . $url;
     if ($snippet !== '') {
         $message .= ' Response: ' . $snippet;
     }

@@ -59,8 +59,8 @@ function settings_defaults(): array
         'kodi_path_prefix' => '',
         'kodi_macrodroid' => false,
         'kodi_macrodroid_port' => 9091,
-        'kodi_macrodroid_path' => '/launch-kodi',
-        'kodi_macrodroid_delay' => 3,
+        'kodi_macrodroid_path' => '/Kodi',
+        'kodi_macrodroid_delay' => 5,
         'play_default' => 'auto',
         'stream_secret' => '',
     ];
@@ -487,8 +487,12 @@ function settings_kodi_macrodroid_path_ok(string $path): bool
 }
 
 /**
- * Global MacroDroid pre-step for the selected Kodi host.
+ * Global Kodi-launcher pre-step for the selected player.
  * The host address is the player's. Port, path, and wait are shared.
+ * settings.json still uses the kodi_macrodroid keys.
+ *
+ * A saved path /launch-kodi becomes /Kodi. A wait of 3 saved with that path
+ * becomes 5. Any other path or wait is kept.
  *
  * @param array<string, mixed> $data
  * @return array{enabled: bool, port: int, path: string, delay: int, port_text: string, path_text: string, delay_text: string, error: string}
@@ -500,6 +504,12 @@ function settings_kodi_macrodroid(array $data, bool $strict): array
     $portText = trim((string) ($data['kodi_macrodroid_port'] ?? $defaults['kodi_macrodroid_port']));
     $pathText = str_replace(["\r", "\n"], '', trim((string) ($data['kodi_macrodroid_path'] ?? $defaults['kodi_macrodroid_path'])));
     $delayText = trim((string) ($data['kodi_macrodroid_delay'] ?? $defaults['kodi_macrodroid_delay']));
+    if ($pathText === '/launch-kodi') {
+        $pathText = '/Kodi';
+        if ($delayText === '3') {
+            $delayText = '5';
+        }
+    }
 
     $port = (int) $defaults['kodi_macrodroid_port'];
     $portOk = $portText === '';
@@ -529,11 +539,11 @@ function settings_kodi_macrodroid(array $data, bool $strict): array
 
     $error = '';
     if ($strict && $enabled && !$portOk) {
-        $error = 'MacroDroid port must be a number from 1 to 65535.';
+        $error = 'Launcher listening port must be a number from 1 to 65535.';
     } elseif ($strict && $enabled && !$pathOk) {
-        $error = 'MacroDroid path must start with / and contain no spaces, such as /launch-kodi.';
+        $error = 'Launcher path must start with / and contain no spaces, such as /Kodi.';
     } elseif ($strict && $enabled && !$delayOk) {
-        $error = 'MacroDroid wait must be a whole number of seconds from 0 to 15.';
+        $error = 'Launcher wait must be a whole number of seconds from 0 to 15.';
     }
 
     return [
