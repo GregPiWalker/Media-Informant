@@ -62,10 +62,29 @@ function tmdb_scan_item(): array
     return is_array($state) ? $state : [];
 }
 
+/** Count TMDB requests made while a detail page decides whether to save. */
+function tmdb_request_watch_begin(): void
+{
+    $GLOBALS['tmdb_request_watch'] = 0;
+}
+
+function tmdb_request_watch_end(): void
+{
+    unset($GLOBALS['tmdb_request_watch']);
+}
+
+function tmdb_request_watched(): int
+{
+    return (int) ($GLOBALS['tmdb_request_watch'] ?? 0);
+}
+
 function tmdb_get(string $path, array $query = [], int $retries = 1): ?array
 {
     if (!tmdb_has_key() || !function_exists('curl_init')) {
         return null;
+    }
+    if (array_key_exists('tmdb_request_watch', $GLOBALS)) {
+        $GLOBALS['tmdb_request_watch'] = (int) $GLOBALS['tmdb_request_watch'] + 1;
     }
 
     $query['api_key'] = settings_tmdb_key();
@@ -1679,6 +1698,29 @@ function tmdb_store_detail_fields(array $row, array $meta, ?array $episode, bool
 }
 
 /**
+ * Detail-view log. Saved and Updated follow a TMDB request. Loaded is a
+ * catalog read that did not need one.
+ */
+function tmdb_log_item_details(string $id, array $item, string $event): void
+{
+    if (!function_exists('app_log')) {
+        return;
+    }
+    $label = trim(preg_replace('/\s+/', ' ', (string) ($item['display_title'] ?? $item['title'] ?? '')) ?? '');
+    if (strlen($label) > 200) {
+        $label = substr($label, 0, 200);
+    }
+    if ($event === 'updated') {
+        $message = $label !== '' ? 'Updated local details for “' . $label . '”.' : 'Updated local details.';
+    } elseif ($event === 'saved') {
+        $message = $label !== '' ? 'Saved local details for “' . $label . '”.' : 'Saved local details.';
+    } else {
+        $message = $label !== '' ? 'Loaded “' . $label . '” from the local database.' : 'Loaded the title from the local database.';
+    }
+    app_log('tmdb', $message, ['id' => $id]);
+}
+
+/**
  * Detail view. A snapshot newer than tmdb_detail_refresh_seconds() is loaded.
  * An older snapshot is refreshed from TMDB. A title with no snapshot is
  * stored from the local cache, or from one TMDB request when that cache is incomplete.
@@ -1691,8 +1733,24 @@ function tmdb_persist_item_details(string $id, array $item): array
         return ['item' => $item, 'meta' => null];
     }
     if (tmdb_details_are_fresh($item)) {
+        tmdb_log_item_details($id, $item, 'loaded');
         return ['item' => $item, 'meta' => tmdb_meta_from_item($item)];
     }
+    tmdb_request_watch_begin();
+    try {
+        return tmdb_persist_due_item_details($id, $item);
+    } finally {
+        tmdb_request_watch_end();
+    }
+}
+
+/**
+ * First snapshot or a due refresh. The caller counts TMDB requests.
+ *
+ * @return array{item:array<string, mixed>,meta:?array}
+ */
+function tmdb_persist_due_item_details(string $id, array $item): array
+{
     $refresh = !empty($item['tmdb_local']);
     $mediaType = tmdb_item_media_type($item);
     $tmdbId = (int) $item['tmdb_id'];
@@ -1734,14 +1792,10 @@ function tmdb_persist_item_details(string $id, array $item): array
     if (!is_array($saved)) {
         return ['item' => $item, 'meta' => $refresh ? tmdb_meta_from_item($item) : $meta];
     }
-    if (function_exists('app_log')) {
-        $label = trim(preg_replace('/\s+/', ' ', (string) ($saved['display_title'] ?? $saved['title'] ?? '')) ?? '');
-        if (strlen($label) > 200) {
-            $label = substr($label, 0, 200);
-        }
-        $verb = $refresh ? 'Updated local details for' : 'Saved local details for';
-        $message = $label !== '' ? $verb . ' “' . $label . '”.' : ($refresh ? 'Updated local details.' : 'Saved local details.');
-        app_log('tmdb', $message, ['id' => $id]);
+    if (tmdb_request_watched() > 0) {
+        tmdb_log_item_details($id, $saved, $refresh ? 'updated' : 'saved');
+    } else {
+        tmdb_log_item_details($id, $saved, 'loaded');
     }
     return ['item' => $saved, 'meta' => tmdb_meta_from_item($saved)];
 }
