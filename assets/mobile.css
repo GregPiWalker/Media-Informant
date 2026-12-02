@@ -3892,6 +3892,78 @@ html[data-theme="dark"] .overlay-backdrop {
   margin: 0.2rem 0 0.55rem;
 }
 
+.tools-source-picker {
+  position: relative;
+}
+
+.tools-source-button {
+  position: relative;
+  display: block;
+  height: auto;
+  padding-top: 0.55rem;
+  padding-bottom: 0.55rem;
+  padding-right: 2rem;
+  text-align: left;
+  line-height: 1.35;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.tools-source-button::after {
+  content: "";
+  position: absolute;
+  right: 0.95rem;
+  top: 50%;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-right: 2px solid var(--dim-fg);
+  border-bottom: 2px solid var(--dim-fg);
+  transform: translateY(-70%) rotate(45deg);
+}
+
+.tools-source-share {
+  color: var(--dim-fg);
+}
+
+.tools-source-list {
+  position: absolute;
+  z-index: 20;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.25rem);
+  margin: 0;
+  padding: 0.35rem;
+  list-style: none;
+  background: var(--header-bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  max-height: min(50vh, 18rem);
+  overflow: auto;
+}
+
+.tools-source-list[hidden] {
+  display: none !important;
+}
+
+.tools-source-list [role="option"] {
+  min-height: 44px;
+  padding: 0.55rem 0.7rem;
+  border-radius: 9px;
+  color: var(--window-fg);
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.tools-source-list [role="option"][aria-selected="true"] {
+  background: var(--card-bg);
+}
+
+.tools-source-list [role="option"][aria-disabled="true"] {
+  color: var(--dim-fg);
+  cursor: default;
+}
+
 .tools-page .hint.is-error {
   margin: 0.35rem 0 0.75rem;
   padding: 0.7rem 0.85rem;

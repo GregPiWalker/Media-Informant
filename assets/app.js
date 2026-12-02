@@ -4803,6 +4803,73 @@
       });
     }
 
+    var toolsPicker = toolsPage.querySelector('[data-tools-source-picker]');
+    var toolsSourceButton = toolsPicker ? toolsPicker.querySelector('[data-tools-source-button]') : null;
+    var toolsSourceList = toolsPicker ? toolsPicker.querySelector('[data-tools-source-list]') : null;
+
+    function toolsSourceOption(id) {
+      if (!toolsSourceList) return null;
+      var items = toolsSourceList.querySelectorAll('[data-tools-source-option]');
+      var i;
+      for (i = 0; i < items.length; i++) {
+        if (items[i].getAttribute('data-tools-source-option') === id) return items[i];
+      }
+      return null;
+    }
+
+    function toolsPaintSourceButton() {
+      if (!toolsSourceButton || !toolsSource) return;
+      var option = toolsSourceOption(toolsSource.value);
+      var items = toolsSourceList ? toolsSourceList.querySelectorAll('[data-tools-source-option]') : [];
+      var i;
+      toolsSourceButton.textContent = '';
+      if (option) {
+        for (i = 0; i < option.childNodes.length; i++) {
+          toolsSourceButton.appendChild(option.childNodes[i].cloneNode(true));
+        }
+      }
+      for (i = 0; i < items.length; i++) {
+        items[i].setAttribute('aria-selected', items[i] === option ? 'true' : 'false');
+      }
+    }
+
+    function toolsSourceOpen(open) {
+      if (!toolsSourceList || !toolsSourceButton) return;
+      toolsSourceList.hidden = !open;
+      toolsSourceButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    }
+
+    if (toolsSourceButton && toolsSourceList && toolsSource) {
+      toolsPaintSourceButton();
+      toolsSourceButton.addEventListener('click', function () {
+        toolsSourceOpen(toolsSourceList.hidden);
+      });
+      toolsSourceList.addEventListener('click', function (event) {
+        var option = event.target.closest('[data-tools-source-option]');
+        if (!option || !toolsSourceList.contains(option)) return;
+        if (option.getAttribute('aria-disabled') === 'true') return;
+        var id = option.getAttribute('data-tools-source-option') || '';
+        toolsSourceOpen(false);
+        if (!id || toolsSource.value === id) return;
+        toolsSource.value = id;
+        toolsPaintSourceButton();
+        var change = document.createEvent('HTMLEvents');
+        change.initEvent('change', true, false);
+        toolsSource.dispatchEvent(change);
+      });
+      document.addEventListener('click', function (event) {
+        if (toolsSourceList.hidden || !toolsPicker || toolsPicker.contains(event.target)) return;
+        toolsSourceOpen(false);
+      });
+      document.addEventListener('keydown', function (event) {
+        if (toolsSourceList.hidden) return;
+        if (event.key !== 'Escape' && event.keyCode !== 27) return;
+        event.preventDefault();
+        toolsSourceOpen(false);
+        if (toolsSourceButton.focus) toolsSourceButton.focus();
+      });
+    }
+
     if (toolsSource) {
       toolsSource.addEventListener('change', function () {
         toolsCloseMenu();

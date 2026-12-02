@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 
-/** @var list<array{id: string, path: string, catalog: string, label: string, present: bool}> $sources */
+/** @var list<array{id: string, path: string, catalog: string, label: string, present: bool, smb?: string}> $sources */
 $sources = is_array($sources ?? null) ? $sources : [];
 $first = null;
 foreach ($sources as $source) {
@@ -10,6 +10,39 @@ foreach ($sources as $source) {
         break;
     }
 }
+if (!function_exists('tools_source_option_bits')) {
+    /**
+     * @param array{label?: string, smb?: string, present?: bool, catalog?: string} $source
+     * @return array{path: string, share: string, note: string, text: string}
+     */
+    function tools_source_option_bits(array $source): array
+    {
+        $path = (string) ($source['label'] ?? '');
+        $smb = trim((string) ($source['smb'] ?? ''));
+        $share = $smb !== '' ? ' (Shared at: ' . $smb . ')' : '';
+        $note = '';
+        if (empty($source['present'])) {
+            $note .= ' (absent)';
+        }
+        $note .= ' · ' . (($source['catalog'] ?? '') === 'music' ? 'Music' : 'Video');
+        return ['path' => $path, 'share' => $share, 'note' => $note, 'text' => $path . $share . $note];
+    }
+}
+if (!function_exists('tools_source_option_html')) {
+    /** @param array{label?: string, smb?: string, present?: bool, catalog?: string} $source */
+    function tools_source_option_html(array $source): void
+    {
+        $bits = tools_source_option_bits($source);
+        echo '<span class="tools-source-path">' . h($bits['path']) . '</span>';
+        if ($bits['share'] !== '') {
+            echo '<span class="tools-source-share">' . h($bits['share']) . '</span>';
+        }
+        if ($bits['note'] !== '') {
+            echo '<span class="tools-source-note">' . h($bits['note']) . '</span>';
+        }
+    }
+}
+$toolsSourceShown = is_array($first) ? $first : ($sources[0] ?? null);
 ?>
 <main class="page tools-page" data-tools-page data-tools-browse-url="<?= h(app_href('tools/browse.php')) ?>" data-tools-rename-url="<?= h(app_href('tools/rename-group.php')) ?>" data-tools-smart-plan-url="<?= h(app_href('tools/smart-rename-plan.php')) ?>" data-tools-smart-run-url="<?= h(app_href('tools/smart-rename-run.php')) ?>" data-tools-delete-url="<?= h(app_href('tools/delete.php')) ?>">
   <header class="home-intro">
@@ -25,16 +58,29 @@ foreach ($sources as $source) {
     <a class="btn btn-accent" href="<?= h(app_href('config/index.php')) ?>">Open Config</a>
   </section>
   <?php else: ?>
-  <label class="field tools-source-field">
-    <span class="field-label">Source directory</span>
-    <select class="folder-input" data-tools-source>
-      <?php foreach ($sources as $source): ?>
-      <option value="<?= h($source['id']) ?>"<?= $first && $source['id'] === $first['id'] ? ' selected' : '' ?><?= empty($source['present']) ? ' disabled' : '' ?>>
-        <?= h($source['label']) ?><?= empty($source['present']) ? ' (absent)' : '' ?> · <?= $source['catalog'] === 'music' ? 'Music' : 'Video' ?>
-      </option>
-      <?php endforeach; ?>
-    </select>
-  </label>
+  <div class="field tools-source-field">
+    <label class="field-label" for="tools-source-button">Source directory</label>
+    <div class="tools-source-picker" data-tools-source-picker>
+      <select class="visually-hidden" id="tools-source-native" data-tools-source tabindex="-1" aria-hidden="true">
+        <?php foreach ($sources as $source): ?>
+        <?php $sourceBits = tools_source_option_bits($source); ?>
+        <option value="<?= h($source['id']) ?>"<?= $first && $source['id'] === $first['id'] ? ' selected' : '' ?><?= empty($source['present']) ? ' disabled' : '' ?>>
+          <?= h($sourceBits['text']) ?>
+        </option>
+        <?php endforeach; ?>
+      </select>
+      <button type="button" class="folder-input tools-source-button" id="tools-source-button" data-tools-source-button aria-haspopup="listbox" aria-expanded="false" aria-controls="tools-source-list">
+        <?php if (is_array($toolsSourceShown)) { tools_source_option_html($toolsSourceShown); } ?>
+      </button>
+      <ul class="tools-source-list" id="tools-source-list" data-tools-source-list role="listbox" aria-labelledby="tools-source-button" hidden>
+        <?php foreach ($sources as $source): ?>
+        <li role="option" data-tools-source-option="<?= h($source['id']) ?>" aria-selected="<?= $first && $source['id'] === $first['id'] ? 'true' : 'false' ?>"<?= empty($source['present']) ? ' aria-disabled="true"' : '' ?>>
+          <?php tools_source_option_html($source); ?>
+        </li>
+        <?php endforeach; ?>
+      </ul>
+    </div>
+  </div>
   <p class="hint" data-tools-status role="status" aria-live="polite"><?= $first ? 'Right-click a file for Trash, a folder of files for Rename Group, or a folder of folders for Smart Rename.' : 'All configured sources are absent.' ?></p>
   <div class="tools-tree-wrap">
     <ul class="tools-tree" data-tools-tree></ul>

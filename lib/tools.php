@@ -55,11 +55,19 @@ function tools_sources(): array
             $present = function_exists('source_is_present')
                 ? source_is_present($path)
                 : (is_dir($path) && is_readable($path));
+            $smb = '';
+            if (function_exists('source_configured_share')) {
+                $share = source_configured_share($path);
+                if (is_array($share)) {
+                    $smb = trim((string) ($share['smb'] ?? ''));
+                }
+            }
             $out[] = [
                 'id' => $prefix . $i,
                 'path' => $path,
                 'catalog' => $catalog,
                 'label' => $path,
+                'smb' => $smb,
                 'present' => $present,
             ];
         }
