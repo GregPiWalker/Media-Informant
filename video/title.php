@@ -440,8 +440,20 @@ if ($item !== null) {
 
 $meta = null;
 if ($item !== null && !empty($item['tmdb_id'])) {
-    $meta = tmdb_ensure_title_details((int) $item['tmdb_id'], tmdb_item_media_type($item));
-    $item = tmdb_remember_item_runtime($id, $item, is_array($meta) ? $meta : null);
+    $failedEdit = !empty($editing) && (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST');
+    if ($failedEdit && !empty($item['tmdb_local'])) {
+        $meta = tmdb_meta_from_item($item);
+    } elseif ($failedEdit) {
+        $want = tmdb_item_media_type($item);
+        $tmdbId = (int) $item['tmdb_id'];
+        $meta = function_exists('cache_read_title_for')
+            ? cache_read_title_for($tmdbId, $want)
+            : (function_exists('cache_read_title') ? cache_read_title($tmdbId) : null);
+    } else {
+        $loaded = tmdb_persist_item_details($id, $item);
+        $item = $loaded['item'];
+        $meta = $loaded['meta'];
+    }
 }
 
 if ($item !== null && $id !== '') {

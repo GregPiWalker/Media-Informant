@@ -68,6 +68,13 @@ if ($found) {
     if (is_array($headItem) && $overview === '' && !empty($headItem['overview'])) {
         $overview = (string) $headItem['overview'];
     }
+    if ($cast === [] && is_array($headItem) && isset($headItem['cast']) && is_array($headItem['cast'])) {
+        foreach ($headItem['cast'] as $name) {
+            if (is_string($name) && $name !== '') {
+                $cast[] = $name;
+            }
+        }
+    }
     $metaType = is_array($meta) ? (string) ($meta['media_type'] ?? '') : '';
     $itemType = is_array($headItem) ? (string) ($headItem['media_type'] ?? '') : '';
     if (!$partEpisode && !$partMovie && $group->kind === 'show' && $metaType === 'tv' && $itemType !== 'tv') {

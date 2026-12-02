@@ -99,6 +99,13 @@ if ($found) {
             }
         }
     }
+    if ($cast === [] && isset($item['cast']) && is_array($item['cast'])) {
+        foreach ($item['cast'] as $name) {
+            if (is_string($name) && $name !== '') {
+                $cast[] = $name;
+            }
+        }
+    }
     if (function_exists('tmdb_rating_text')) {
         $ratingLabel = tmdb_rating_text($meta, $item);
     }

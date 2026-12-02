@@ -291,10 +291,11 @@ $meta = null;
 if ($group !== null && $group->head->id !== '') {
     $headItem = catalog_store_find('video', $group->head->id);
     if (is_array($headItem) && !empty($headItem['tmdb_id'])) {
+        if (!tmdb_details_are_fresh($headItem)) {
+            $loaded = tmdb_persist_item_details((string) ($headItem['id'] ?? ''), $headItem);
+            $headItem = $loaded['item'];
+        }
         $meta = tmdb_ensure_title_details((int) $headItem['tmdb_id'], tmdb_item_media_type($headItem));
-    }
-    if (is_array($headItem) && str_starts_with((string) $group->id, 'parts::')) {
-        $headItem = tmdb_remember_item_runtime((string) ($headItem['id'] ?? ''), $headItem, is_array($meta) ? $meta : null);
     }
     if (
         is_array($headItem)

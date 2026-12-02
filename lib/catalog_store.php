@@ -344,6 +344,23 @@ function catalog_hydrate_file(array $row, PDOStatement $candStmt): array
             $item['vote_count'] = max(0, (int) $extras['vote_count']);
         }
     }
+    if (!empty($extras['tmdb_local'])) {
+        $item['tmdb_local'] = 1;
+        if (isset($extras['tmdb_local_at']) && is_numeric($extras['tmdb_local_at']) && (int) $extras['tmdb_local_at'] > 0) {
+            $item['tmdb_local_at'] = (int) $extras['tmdb_local_at'];
+        }
+        $cast = [];
+        foreach (is_array($extras['cast'] ?? null) ? $extras['cast'] : [] as $name) {
+            if (!is_string($name) || $name === '') {
+                continue;
+            }
+            $cast[] = $name;
+            if (count($cast) >= 8) {
+                break;
+            }
+        }
+        $item['cast'] = $cast;
+    }
     if (($extras['lookup_source'] ?? '') !== '') {
         $item['lookup_source'] = (string) $extras['lookup_source'];
     }
@@ -817,7 +834,7 @@ function catalog_store_keep_user_media(PDO $pdo, array $item): array
     if ($fileId === '' || !preg_match('/^[a-f0-9]{16}$/', $fileId)) {
         return $item;
     }
-    $stmt = $pdo->prepare('SELECT i.year AS item_year, i.poster_path, i.extras_json FROM items i INNER JOIN files f ON f.item_id = i.id WHERE f.id = ?');
+    $stmt = $pdo->prepare('SELECT i.year AS item_year, i.poster_path, i.tmdb_id AS item_tmdb, i.extras_json FROM items i INNER JOIN files f ON f.item_id = i.id WHERE f.id = ?');
     $stmt->execute([$fileId]);
     $prev = $stmt->fetch();
     if (!is_array($prev)) {
@@ -851,6 +868,36 @@ function catalog_store_keep_user_media(PDO $pdo, array $item): array
     }
     if (trim((string) ($item['scan_service'] ?? '')) === '' && trim((string) ($prevExtras['scan_service'] ?? '')) !== '') {
         $item['scan_service'] = (string) $prevExtras['scan_service'];
+    }
+    $prevId = (int) ($prev['item_tmdb'] ?? 0);
+    $nextId = (int) ($item['tmdb_id'] ?? 0);
+    if ($prevId > 0 && $prevId === $nextId && !empty($prevExtras['tmdb_local']) && empty($item['tmdb_local'])) {
+        $item['tmdb_local'] = 1;
+        if (isset($prevExtras['tmdb_local_at']) && is_numeric($prevExtras['tmdb_local_at']) && (int) $prevExtras['tmdb_local_at'] > 0) {
+            $item['tmdb_local_at'] = (int) $prevExtras['tmdb_local_at'];
+        }
+        if (!isset($item['cast']) || !is_array($item['cast'])) {
+            $cast = [];
+            foreach (is_array($prevExtras['cast'] ?? null) ? $prevExtras['cast'] : [] as $name) {
+                if (!is_string($name) || $name === '') {
+                    continue;
+                }
+                $cast[] = $name;
+                if (count($cast) >= 8) {
+                    break;
+                }
+            }
+            $item['cast'] = $cast;
+        }
+        if (!isset($item['vote_average']) && isset($prevExtras['vote_average']) && is_numeric($prevExtras['vote_average'])) {
+            $item['vote_average'] = (float) $prevExtras['vote_average'];
+            if (isset($prevExtras['vote_count']) && is_numeric($prevExtras['vote_count'])) {
+                $item['vote_count'] = max(0, (int) $prevExtras['vote_count']);
+            }
+        }
+        if (!isset($item['runtime']) && isset($prevExtras['runtime']) && is_numeric($prevExtras['runtime']) && (int) $prevExtras['runtime'] > 0) {
+            $item['runtime'] = (int) $prevExtras['runtime'];
+        }
     }
     return $item;
 }
@@ -968,6 +1015,23 @@ function catalog_store_upsert_item(PDO $pdo, string $catalog, array $item, int $
         if (isset($item['vote_count']) && is_numeric($item['vote_count'])) {
             $extras['vote_count'] = max(0, (int) $item['vote_count']);
         }
+    }
+    if (!empty($item['tmdb_local'])) {
+        $extras['tmdb_local'] = 1;
+        if (isset($item['tmdb_local_at']) && is_numeric($item['tmdb_local_at']) && (int) $item['tmdb_local_at'] > 0) {
+            $extras['tmdb_local_at'] = (int) $item['tmdb_local_at'];
+        }
+        $cast = [];
+        foreach (is_array($item['cast'] ?? null) ? $item['cast'] : [] as $name) {
+            if (!is_string($name) || $name === '') {
+                continue;
+            }
+            $cast[] = $name;
+            if (count($cast) >= 8) {
+                break;
+            }
+        }
+        $extras['cast'] = $cast;
     }
     if ((string) ($item['lookup_source'] ?? '') !== '') {
         $extras['lookup_source'] = (string) $item['lookup_source'];

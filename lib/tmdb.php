@@ -9,6 +9,24 @@ function tmdb_has_key(): bool
     return settings_tmdb_key() !== '';
 }
 
+/** How long a detail snapshot is kept before scores and season data are checked again. */
+function tmdb_detail_refresh_seconds(): int
+{
+    return 7 * 24 * 60 * 60;
+}
+
+function tmdb_details_are_fresh(array $item): bool
+{
+    if (empty($item['tmdb_local'])) {
+        return false;
+    }
+    $savedAt = $item['tmdb_local_at'] ?? null;
+    if (!is_numeric($savedAt) || (int) $savedAt < 1) {
+        return false;
+    }
+    return (time() - (int) $savedAt) < tmdb_detail_refresh_seconds();
+}
+
 function tmdb_norm(string $title): string
 {
     $title = lower($title);
@@ -827,9 +845,13 @@ function tmdb_details_from_data(array $data, string $mediaType): ?array
         'seasons' => $isTv ? tmdb_season_rows($data['seasons'] ?? []) : [],
     ];
     // vote_average is the 0–10 user score. Popularity is a ranking metric, not a rating.
+    // A missing score is stored as null so the next open does not ask again.
     if (isset($data['vote_average']) && is_numeric($data['vote_average'])) {
         $details['vote_average'] = (float) $data['vote_average'];
         $details['vote_count'] = max(0, (int) ($data['vote_count'] ?? 0));
+    } else {
+        $details['vote_average'] = null;
+        $details['vote_count'] = null;
     }
     // Movies use runtime. A series uses episode_run_time only when every listed length matches.
     $details['runtime'] = tmdb_runtime_from_details($data, $isTv);
@@ -952,6 +974,18 @@ function tmdb_has_rating(?array $meta): bool
         && is_numeric($meta['vote_average']);
 }
 
+/**
+ * A title record is complete once score, play time, and cast have been stored.
+ * Null score or play time counts: TMDB had nothing to give.
+ */
+function tmdb_details_complete(?array $meta): bool
+{
+    return is_array($meta)
+        && array_key_exists('vote_average', $meta)
+        && array_key_exists('runtime', $meta)
+        && array_key_exists('cast', $meta);
+}
+
 function tmdb_copy_rating(array $item, array $meta): array
 {
     if (!tmdb_has_rating($meta)) {
@@ -1062,8 +1096,8 @@ function tmdb_runtime_text(?array $primary, ?array $fallback = null): string
 }
 
 /**
- * Store a missing user score or play time on the title cache. An existing
- * cache file keeps its overview and other edits.
+ * Store score, play time, and cast on the shared title cache. An existing
+ * cache file keeps its overview. A stored null score or play time is enough.
  */
 function tmdb_ensure_title_details(int $tmdbId, string $mediaType = ''): ?array
 {
@@ -1074,13 +1108,11 @@ function tmdb_ensure_title_details(int $tmdbId, string $mediaType = ''): ?array
     $meta = $want !== '' && function_exists('cache_read_title_for')
         ? cache_read_title_for($tmdbId, $want)
         : cache_read_title($tmdbId);
-    $needsRating = !tmdb_has_rating($meta);
-    $needsRuntime = !tmdb_has_runtime($meta);
-    if ((!$needsRating && !$needsRuntime) || !tmdb_has_key()) {
+    if (tmdb_details_complete($meta) || !tmdb_has_key()) {
         return is_array($meta) ? $meta : null;
     }
     $fetched = tmdb_fetch_details($tmdbId, $want !== '' ? $want : $mediaType);
-    if (!is_array($fetched)) {
+    if (!is_array($fetched) || !tmdb_details_complete($fetched)) {
         return is_array($meta) ? $meta : null;
     }
     $got = (string) ($fetched['media_type'] ?? '');
@@ -1090,12 +1122,81 @@ function tmdb_ensure_title_details(int $tmdbId, string $mediaType = ''): ?array
     if (!is_array($meta) || (function_exists('cache_title_conflicts') && cache_title_conflicts($meta, $fetched))) {
         $meta = $fetched;
     } else {
-        if ($needsRating && tmdb_has_rating($fetched)) {
+        if (!array_key_exists('vote_average', $meta)) {
+            if (tmdb_has_rating($fetched)) {
+                $meta['vote_average'] = (float) $fetched['vote_average'];
+                $meta['vote_count'] = max(0, (int) ($fetched['vote_count'] ?? 0));
+            } else {
+                $meta['vote_average'] = null;
+                $meta['vote_count'] = null;
+            }
+        }
+        if (!array_key_exists('runtime', $meta)) {
+            $meta['runtime'] = tmdb_minutes_value($fetched['runtime'] ?? null);
+        }
+        if (!array_key_exists('cast', $meta)) {
+            $meta['cast'] = function_exists('cache_string_list')
+                ? cache_string_list($fetched['cast'] ?? [])
+                : [];
+        }
+    }
+    $storeAs = $want !== '' ? $want : ($got === 'tv' || $got === 'movie' ? $got : 'movie');
+    if (function_exists('cache_write_title_for')) {
+        cache_write_title_for($tmdbId, $meta, $storeAs);
+    } else {
+        cache_write_title($tmdbId, $meta);
+    }
+    return $meta;
+}
+
+/**
+ * Ask TMDB again for score, play time, cast, and season list. An existing
+ * cache file keeps a non-empty overview, genres, and poster.
+ */
+function tmdb_refresh_title_details(int $tmdbId, string $mediaType = ''): ?array
+{
+    if ($tmdbId < 1 || !tmdb_has_key() || !function_exists('cache_read_title')) {
+        return null;
+    }
+    $want = $mediaType === 'tv' || $mediaType === 'movie' ? $mediaType : '';
+    $fetched = tmdb_fetch_details($tmdbId, $want !== '' ? $want : $mediaType);
+    if (!is_array($fetched) || !tmdb_details_complete($fetched)) {
+        return null;
+    }
+    $got = (string) ($fetched['media_type'] ?? '');
+    if ($want !== '' && $got !== '' && $got !== $want) {
+        return null;
+    }
+    $meta = $want !== '' && function_exists('cache_read_title_for')
+        ? cache_read_title_for($tmdbId, $want)
+        : cache_read_title($tmdbId);
+    if (!is_array($meta) || (function_exists('cache_title_conflicts') && cache_title_conflicts($meta, $fetched))) {
+        $meta = $fetched;
+    } else {
+        if (tmdb_has_rating($fetched)) {
             $meta['vote_average'] = (float) $fetched['vote_average'];
             $meta['vote_count'] = max(0, (int) ($fetched['vote_count'] ?? 0));
+        } else {
+            $meta['vote_average'] = null;
+            $meta['vote_count'] = null;
         }
-        if ($needsRuntime && tmdb_has_runtime($fetched)) {
-            $meta['runtime'] = tmdb_minutes_value($fetched['runtime'] ?? null);
+        $meta['runtime'] = tmdb_minutes_value($fetched['runtime'] ?? null);
+        $meta['cast'] = function_exists('cache_string_list')
+            ? cache_string_list($fetched['cast'] ?? [])
+            : [];
+        if (trim((string) ($meta['overview'] ?? '')) === '' && trim((string) ($fetched['overview'] ?? '')) !== '') {
+            $meta['overview'] = trim((string) $fetched['overview']);
+        }
+        $haveGenres = function_exists('cache_string_list') ? cache_string_list($meta['genres'] ?? []) : [];
+        $nextGenres = function_exists('cache_string_list') ? cache_string_list($fetched['genres'] ?? []) : [];
+        if ($haveGenres === [] && $nextGenres !== []) {
+            $meta['genres'] = $nextGenres;
+        }
+        if (empty($meta['poster_path']) && !empty($fetched['poster_path'])) {
+            $meta['poster_path'] = $fetched['poster_path'];
+        }
+        if ($got === 'tv' && !empty($fetched['seasons']) && is_array($fetched['seasons'])) {
+            $meta['seasons'] = $fetched['seasons'];
         }
     }
     $storeAs = $want !== '' ? $want : ($got === 'tv' || $got === 'movie' ? $got : 'movie');
@@ -1132,16 +1233,15 @@ function tmdb_season_cache_payload(array $data): array
             'name' => (string) ($row['name'] ?? ''),
             'overview' => (string) ($row['overview'] ?? ''),
             'still_path' => is_string($still) && $still !== '' ? $still : null,
+            'runtime' => tmdb_minutes_value($row['runtime'] ?? null),
         ];
-        if (array_key_exists('runtime', $row)) {
-            $episodeRow['runtime'] = tmdb_minutes_value($row['runtime']);
-        }
         $episodes[] = $episodeRow;
     }
     return [
         'id' => (int) ($data['id'] ?? 0),
         'season_number' => (int) ($data['season_number'] ?? 0),
         'name' => (string) ($data['name'] ?? ''),
+        'details_checked' => true,
         'episodes' => $episodes,
     ];
 }
@@ -1160,6 +1260,22 @@ function tmdb_season_payload_has_runtime(array $payload): bool
     return false;
 }
 
+/** A season is complete once it was stored, even when every runtime is null. */
+function tmdb_season_payload_ready(array $payload): bool
+{
+    $episodes = $payload['episodes'] ?? null;
+    if (!is_array($episodes)) {
+        return false;
+    }
+    if (!empty($payload['details_checked'])) {
+        return true;
+    }
+    if ($episodes === []) {
+        return false;
+    }
+    return tmdb_season_payload_has_runtime($payload);
+}
+
 function tmdb_remember_season(int $seriesId, int $season, array $data): void
 {
     if ($seriesId < 1 || !function_exists('catalog_store_show_season_write')) {
@@ -1172,17 +1288,20 @@ function tmdb_remember_season(int $seriesId, int $season, array $data): void
     catalog_store_show_season_write($seriesId, $season, $payload);
 }
 
-function tmdb_fetch_season(int $seriesId, int $season): ?array
+function tmdb_fetch_season(int $seriesId, int $season, bool $force = false): ?array
 {
     static $mem = [];
+    static $live = [];
     $key = $seriesId . ':' . $season;
-    if (isset($mem[$key]) && is_array($mem[$key])) {
+    if (isset($live[$key]) && isset($mem[$key]) && is_array($mem[$key])) {
         return $mem[$key];
     }
-    if (function_exists('catalog_store_show_season_read')) {
+    if (!$force && isset($mem[$key]) && is_array($mem[$key])) {
+        return $mem[$key];
+    }
+    if (!$force && function_exists('catalog_store_show_season_read')) {
         $fromShow = catalog_store_show_season_read($seriesId, $season);
-        if (is_array($fromShow) && is_array($fromShow['episodes'] ?? null) && $fromShow['episodes'] !== []
-            && tmdb_season_payload_has_runtime($fromShow)) {
+        if (is_array($fromShow) && tmdb_season_payload_ready($fromShow)) {
             tmdb_verbose_log(
                 'TMDB season cache hit series=' . $seriesId
                 . ' season=' . $season
@@ -1192,11 +1311,10 @@ function tmdb_fetch_season(int $seriesId, int $season): ?array
         }
     }
     $path = tmdb_season_cache_path($seriesId, $season);
-    if (is_file($path)) {
+    if (!$force && is_file($path)) {
         $raw = @file_get_contents($path);
         $cached = is_string($raw) ? json_decode($raw, true) : null;
-        if (is_array($cached) && isset($cached['episodes']) && is_array($cached['episodes'])
-            && tmdb_season_payload_has_runtime($cached)) {
+        if (is_array($cached) && tmdb_season_payload_ready($cached)) {
             tmdb_verbose_log(
                 'TMDB season cache hit series=' . $seriesId
                 . ' season=' . $season
@@ -1212,12 +1330,14 @@ function tmdb_fetch_season(int $seriesId, int $season): ?array
     if (!is_array($data) || !isset($data['episodes']) || !is_array($data['episodes'])) {
         return null;
     }
+    $payload = tmdb_season_cache_payload($data);
     if (function_exists('cache_init')) {
         cache_init();
     }
-    @file_put_contents($path, json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
+    @file_put_contents($path, json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), LOCK_EX);
     tmdb_remember_season($seriesId, $season, $data);
-    return $mem[$key] = $data;
+    $live[$key] = true;
+    return $mem[$key] = $payload;
 }
 
 function tmdb_norm_episode_name(string $s): string
@@ -1422,12 +1542,217 @@ function tmdb_item_episode_runtime(array $item): ?int
 }
 
 /**
+ * Detail fields already saved on this catalog item. Later opens load these
+ * and do not call TMDB.
+ *
+ * @return array<string, mixed>
+ */
+function tmdb_meta_from_item(array $item): array
+{
+    $cast = function_exists('cache_string_list') ? cache_string_list($item['cast'] ?? []) : [];
+    $genres = function_exists('cache_string_list') ? cache_string_list($item['genres'] ?? []) : [];
+    $poster = isset($item['poster_path']) && is_string($item['poster_path']) && $item['poster_path'] !== ''
+        ? $item['poster_path']
+        : null;
+    $year = isset($item['year']) && is_numeric($item['year']) && (int) $item['year'] > 0
+        ? (int) $item['year']
+        : null;
+    $meta = [
+        'tmdb_id' => (int) ($item['tmdb_id'] ?? 0),
+        'title' => (string) ($item['display_title'] ?? $item['title'] ?? ''),
+        'year' => $year,
+        'overview' => (string) ($item['overview'] ?? ''),
+        'poster_path' => $poster,
+        'cast' => $cast,
+        'genres' => $genres,
+        'media_type' => tmdb_item_media_type($item),
+        'runtime' => tmdb_minutes_value($item['runtime'] ?? null),
+    ];
+    if (tmdb_has_rating($item)) {
+        $meta['vote_average'] = (float) $item['vote_average'];
+        $meta['vote_count'] = max(0, (int) ($item['vote_count'] ?? 0));
+    }
+    return $meta;
+}
+
+/**
+ * Season and episode numbers for a show file, or null for a movie.
+ *
+ * @return array{season:int,episode:?int,title:string}|null
+ */
+function tmdb_item_episode_slot(array $item): ?array
+{
+    if (!function_exists('library_item_kind') || library_item_kind($item) !== 'show') {
+        return null;
+    }
+    $season = isset($item['season']) && $item['season'] !== null && $item['season'] !== ''
+        ? (int) $item['season']
+        : null;
+    $episode = isset($item['episode']) && $item['episode'] !== null && $item['episode'] !== ''
+        ? (int) $item['episode']
+        : null;
+    $title = trim((string) ($item['episode_title'] ?? ''));
+    if ($season === null && ($episode !== null || $title !== '')) {
+        $season = 1;
+    }
+    if ($season === null || ($episode === null && $title === '')) {
+        return null;
+    }
+    return [
+        'season' => $season,
+        'episode' => $episode,
+        'title' => $title,
+    ];
+}
+
+/**
+ * Copy detail fields onto one item. The first save fills empty overview,
+ * genres, year, and poster. A later refresh replaces scores and other
+ * TMDB fields that are not a user edit.
+ *
+ * @param array<string, mixed>|null $episode
+ */
+function tmdb_store_detail_fields(array $row, array $meta, ?array $episode, bool $applyEpisode, bool $refresh = false, bool $keepEpisode = false): array
+{
+    $userEdited = ($row['title_source'] ?? '') === 'user';
+    $fromEpisode = is_array($episode) ? trim((string) ($episode['overview'] ?? '')) : '';
+    $fromShow = trim((string) ($meta['overview'] ?? ''));
+    $freshOverview = $fromEpisode !== '' ? $fromEpisode : $fromShow;
+    $currentOverview = trim((string) ($row['overview'] ?? ''));
+    if (!$keepEpisode && !$userEdited && $freshOverview !== '' && ($refresh || $currentOverview === '')) {
+        $row['overview'] = $freshOverview;
+    }
+    if (!$userEdited) {
+        $haveGenres = function_exists('cache_string_list') ? cache_string_list($row['genres'] ?? []) : [];
+        $metaGenres = function_exists('cache_string_list') ? cache_string_list($meta['genres'] ?? []) : [];
+        if ($metaGenres !== [] && ($refresh || $haveGenres === [])) {
+            $row['genres'] = $metaGenres;
+            if ($refresh && function_exists('library_primary_genre') && library_primary_genre($row) === '' && function_exists('library_promote_sole_genre')) {
+                $row = library_promote_sole_genre($row);
+            }
+        }
+        if (($row['year_source'] ?? '') !== 'user') {
+            $year = $row['year'] ?? null;
+            if (($year === null || $year === '' || !is_numeric($year) || (int) $year < 1) && !empty($meta['year'])) {
+                $row['year'] = (int) $meta['year'];
+            }
+        }
+    }
+    $poster = isset($row['poster_path']) && is_string($row['poster_path']) ? $row['poster_path'] : '';
+    $localPoster = function_exists('poster_is_local') && poster_is_local($poster !== '' ? $poster : null);
+    $freshPoster = isset($meta['poster_path']) && is_string($meta['poster_path']) ? $meta['poster_path'] : '';
+    if (!$localPoster && empty($row['poster_cleared']) && $freshPoster !== '' && ($refresh || $poster === '')) {
+        $row['poster_path'] = $freshPoster;
+    }
+    if (is_array($episode)
+        && trim((string) ($episode['episode_title'] ?? '')) !== ''
+        && trim((string) ($row['episode_title'] ?? '')) === ''
+        && (!function_exists('library_has_custom_episode_title') || !library_has_custom_episode_title($row))) {
+        $row['episode_title'] = trim((string) $episode['episode_title']);
+    }
+    if ($applyEpisode) {
+        if (is_array($episode) && array_key_exists('runtime', $episode)) {
+            $mins = tmdb_minutes_value($episode['runtime']);
+            if ($mins === null) {
+                unset($row['runtime']);
+            } else {
+                $row['runtime'] = $mins;
+            }
+        }
+    } elseif (!$keepEpisode) {
+        $mins = tmdb_minutes_value($meta['runtime'] ?? null);
+        if ($mins === null) {
+            unset($row['runtime']);
+        } else {
+            $row['runtime'] = $mins;
+        }
+    }
+    if (tmdb_has_rating($meta)) {
+        $row = tmdb_copy_rating($row, $meta);
+    } else {
+        unset($row['vote_average'], $row['vote_count']);
+    }
+    $row['cast'] = function_exists('cache_string_list') ? cache_string_list($meta['cast'] ?? []) : [];
+    $row['tmdb_local'] = 1;
+    $row['tmdb_local_at'] = time();
+    return $row;
+}
+
+/**
+ * Detail view. A snapshot newer than tmdb_detail_refresh_seconds() is loaded.
+ * An older snapshot is refreshed from TMDB. A title with no snapshot is
+ * stored from the local cache, or from one TMDB request when that cache is incomplete.
+ *
+ * @return array{item:array<string, mixed>,meta:?array}
+ */
+function tmdb_persist_item_details(string $id, array $item): array
+{
+    if ((int) ($item['tmdb_id'] ?? 0) < 1) {
+        return ['item' => $item, 'meta' => null];
+    }
+    if (tmdb_details_are_fresh($item)) {
+        return ['item' => $item, 'meta' => tmdb_meta_from_item($item)];
+    }
+    $refresh = !empty($item['tmdb_local']);
+    $mediaType = tmdb_item_media_type($item);
+    $tmdbId = (int) $item['tmdb_id'];
+    if ($refresh) {
+        $meta = tmdb_refresh_title_details($tmdbId, $mediaType);
+        if (!is_array($meta)) {
+            return ['item' => $item, 'meta' => tmdb_meta_from_item($item)];
+        }
+    } else {
+        $meta = tmdb_ensure_title_details($tmdbId, $mediaType);
+        if (!is_array($meta) || !tmdb_details_complete($meta)) {
+            return ['item' => $item, 'meta' => is_array($meta) ? $meta : null];
+        }
+    }
+    $slot = tmdb_item_episode_slot($item);
+    $episode = null;
+    $applyEpisode = false;
+    $keepEpisode = false;
+    if ($slot !== null) {
+        $seasonData = tmdb_fetch_season($tmdbId, $slot['season'], $refresh);
+        if ($seasonData === null) {
+            if (!$refresh) {
+                return ['item' => $item, 'meta' => $meta];
+            }
+            $keepEpisode = true;
+        } else {
+            $applyEpisode = true;
+            $picked = tmdb_pick_season_episode($seasonData, $slot['episode'], $slot['title']);
+            $episode = is_array($picked) ? $picked : null;
+        }
+    }
+    if ($id === '' || !function_exists('cache_update_item')) {
+        $item = tmdb_store_detail_fields($item, $meta, $episode, $applyEpisode, $refresh, $keepEpisode);
+        return ['item' => $item, 'meta' => tmdb_meta_from_item($item)];
+    }
+    $saved = cache_update_item($id, static function (array $row) use ($meta, $episode, $applyEpisode, $refresh, $keepEpisode): array {
+        return tmdb_store_detail_fields($row, $meta, $episode, $applyEpisode, $refresh, $keepEpisode);
+    });
+    if (!is_array($saved)) {
+        return ['item' => $item, 'meta' => $refresh ? tmdb_meta_from_item($item) : $meta];
+    }
+    if (function_exists('app_log')) {
+        $label = trim(preg_replace('/\s+/', ' ', (string) ($saved['display_title'] ?? $saved['title'] ?? '')) ?? '');
+        if (strlen($label) > 200) {
+            $label = substr($label, 0, 200);
+        }
+        $verb = $refresh ? 'Updated local details for' : 'Saved local details for';
+        $message = $label !== '' ? $verb . ' “' . $label . '”.' : ($refresh ? 'Updated local details.' : 'Saved local details.');
+        app_log('tmdb', $message, ['id' => $id]);
+    }
+    return ['item' => $saved, 'meta' => tmdb_meta_from_item($saved)];
+}
+
+/**
  * Persist a discovered play time onto one catalog file.
  * Episodes keep their own episode runtime. Movies use the title runtime.
  */
 function tmdb_remember_item_runtime(string $id, array $item, ?array $meta): array
 {
-    if (tmdb_minutes_value($item['runtime'] ?? null) !== null) {
+    if (!empty($item['tmdb_local']) || tmdb_minutes_value($item['runtime'] ?? null) !== null) {
         return $item;
     }
     $mins = tmdb_item_episode_runtime($item);

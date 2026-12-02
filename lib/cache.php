@@ -714,6 +714,9 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
             $item['vote_average'],
             $item['vote_count'],
             $item['runtime'],
+            $item['tmdb_local'],
+            $item['tmdb_local_at'],
+            $item['cast'],
             $item['lookup_source'],
             $item['lookup_id'],
             $item['detail_url'],
@@ -729,6 +732,9 @@ function cache_apply_tmdb_match(array $item, ?array $meta, string $source = 'dir
         $item['match_source'] = 'direct';
     }
     $item['tmdb_id'] = (int) $meta['tmdb_id'];
+    if ($previousId !== (int) $item['tmdb_id']) {
+        unset($item['tmdb_local'], $item['tmdb_local_at'], $item['cast']);
+    }
     $item['status'] = 'matched';
     $item['poster_path'] = $meta['poster_path'] ?? null;
     if (!empty($meta['poster_path'])) {
