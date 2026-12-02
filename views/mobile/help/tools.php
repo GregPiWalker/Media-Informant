@@ -19,8 +19,21 @@
 <p>A row that fits none of those, such as an empty folder, does not open the menu.</p>
 
 <h2 id="tools-rename">Rename Group</h2>
-<p>Rename Group edits the filenames in that one folder. Find in filenames is the text they share. Replacement is what to put in its place. Leave Replacement empty to delete the found text. File types limit the change to the extensions you check, such as mkv.</p>
-<p>Rename runs on the files in that folder only. A name that would collide with a file already there is skipped. The catalog stores the new names.</p>
+<p>Rename Group changes filenames in the one folder you opened. It leaves the folders inside that folder alone. The dialog has three fields, and the button under them starts as <strong>Rename</strong>.</p>
+<ul>
+  <li><strong>Find in filenames</strong> is the text to replace. The box starts with the characters those filenames share at the beginning. Clear or edit it when a shorter piece should change.</li>
+  <li><strong>Replacement</strong> is the text to put in that spot. Leave it empty to delete the found text and keep the rest of each name.</li>
+  <li><strong>File types</strong> limits the change to the extensions you leave checked, such as mkv. Each type in the folder starts checked.</li>
+</ul>
+<p><strong>Rename</strong> is the preview. It lists every matching file as its current name, then an arrow, then the name it would have. The files stay on disk, and the catalog stays as it is. The line under the list says how many renames are waiting.</p>
+<ul>
+  <li>A name that would replace a file already in the folder is listed as already existing and is left out of the count.</li>
+  <li>A name the folder cannot use is listed as invalid and is left out of the count.</li>
+  <li>When nothing in the checked types contains the find text, the dialog says so.</li>
+  <li>When the list has at least one rename, the button changes to <strong>Apply</strong>.</li>
+</ul>
+<p><strong>Apply</strong> renames those files and stores the new names in the catalog. The list updates to the result: how many were renamed, how many catalog rows changed, and any that were skipped or failed. The folder listing reloads behind the dialog, and the button reads Rename again.</p>
+<p>Editing the find text, the replacement, or a file type clears the list and returns the button to Rename. The next preview uses the fields as they are now.</p>
 
 <h2 id="tools-smart">Smart Rename</h2>
 <p>Smart Rename is for a folder of episode folders whose filenames carry extra show and season text. It needs an xAI key in Config. Grok proposes one phrase to remove from each episode folder so the episode number and title remain. The extension stays.</p>

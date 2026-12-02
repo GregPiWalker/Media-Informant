@@ -58,6 +58,13 @@ if (!is_writable($abs)) {
     exit;
 }
 
+$preview = !empty($data['preview']);
+if ($preview) {
+    $plan = tools_rename_plan($abs, $find, $replace, $extensions);
+    echo json_encode(array_merge(['ok' => true, 'preview' => true], $plan), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
 $lock = function_exists('scan_lock_open') ? scan_lock_open() : false;
 if (function_exists('scan_lock_try') && !scan_lock_try($lock)) {
     if (is_resource($lock)) {

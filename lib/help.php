@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 /**
- * Help topics, in index order.
+ * Help topics. The list is alphabetical by title.
  *
  * Add a section by appending one entry and a view at views/mobile/help/{body}.php.
  *
@@ -10,18 +10,18 @@ declare(strict_types=1);
  */
 function help_topics(): array
 {
-    return [
+    $topics = [
         [
-            'id' => 'scan',
-            'title' => 'Scan',
-            'summary' => 'How a video scan chooses files, looks them up, and asks Grok.',
-            'body' => 'scan',
+            'id' => 'commands',
+            'title' => 'Commands',
+            'summary' => 'The menu on a movie, disc, show, or folder page.',
+            'body' => 'commands',
         ],
         [
-            'id' => 'playback',
-            'title' => 'Playback',
-            'summary' => 'Play on Kodi or in VLC, and how a play is remembered.',
-            'body' => 'playback',
+            'id' => 'genre-view',
+            'title' => 'Genre View',
+            'summary' => 'Browse by genre, then open that genre as a list or posters.',
+            'body' => 'genre-view',
         ],
         [
             'id' => 'installation',
@@ -36,16 +36,22 @@ function help_topics(): array
             'body' => 'list-view',
         ],
         [
+            'id' => 'playback',
+            'title' => 'Playback',
+            'summary' => 'Play on Kodi or in VLC, and how a play is remembered.',
+            'body' => 'playback',
+        ],
+        [
             'id' => 'poster-view',
             'title' => 'Poster View',
             'summary' => 'Poster cards, sorting, and the same catalog filters.',
             'body' => 'poster-view',
         ],
         [
-            'id' => 'genre-view',
-            'title' => 'Genre View',
-            'summary' => 'Browse by genre, then open that genre as a list or posters.',
-            'body' => 'genre-view',
+            'id' => 'scan',
+            'title' => 'Scan',
+            'summary' => 'How a video scan chooses files, looks them up, and asks Grok.',
+            'body' => 'scan',
         ],
         [
             'id' => 'search',
@@ -59,13 +65,11 @@ function help_topics(): array
             'summary' => 'Rename Group, Smart Rename, and Trash on the Tools page.',
             'body' => 'tools',
         ],
-        [
-            'id' => 'commands',
-            'title' => 'Commands',
-            'summary' => 'The menu on a movie, disc, show, or folder page.',
-            'body' => 'commands',
-        ],
     ];
+    usort($topics, static function (array $a, array $b): int {
+        return strcasecmp((string) ($a['title'] ?? ''), (string) ($b['title'] ?? ''));
+    });
+    return $topics;
 }
 
 /**

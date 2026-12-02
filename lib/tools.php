@@ -399,16 +399,18 @@ function tools_safe_filename(string $name): bool
 }
 
 /**
+ * Names that would change, without renaming anything.
+ * A later row treats an earlier planned name as taken, and treats that earlier file's old name as free.
+ *
  * @param list<string> $extensions
- * @return array{renamed: int, skipped: int, errors: int, catalog: int, changes: list<array{from: string, to: string, ok: bool, error?: string, catalog?: bool}>}
+ * @return array{planned: int, skipped: int, errors: int, changes: list<array{from: string, to: string, ok: bool, error?: string}>}
  */
-function tools_rename_group(string $dir, string $find, string $replace, array $extensions, string $catalog = '', string $root = ''): array
+function tools_rename_plan(string $dir, string $find, string $replace, array $extensions): array
 {
     $changes = [];
-    $renamed = 0;
+    $planned = 0;
     $skipped = 0;
     $errors = 0;
-    $catalogN = 0;
     $wanted = [];
     foreach ($extensions as $ext) {
         $ext = strtolower(ltrim(trim((string) $ext), '.'));
@@ -416,13 +418,21 @@ function tools_rename_group(string $dir, string $find, string $replace, array $e
             $wanted[$ext] = true;
         }
     }
-    if ($wanted === [] || $find === '' || !is_dir($dir) || !is_writable($dir)) {
-        return ['renamed' => 0, 'skipped' => 0, 'errors' => 0, 'catalog' => 0, 'changes' => []];
+    if ($wanted === [] || $find === '' || !is_dir($dir)) {
+        return ['planned' => 0, 'skipped' => 0, 'errors' => 0, 'changes' => []];
     }
 
     $names = @scandir($dir);
     if (!is_array($names)) {
-        return ['renamed' => 0, 'skipped' => 0, 'errors' => 1, 'catalog' => 0, 'changes' => []];
+        return ['planned' => 0, 'skipped' => 0, 'errors' => 1, 'changes' => []];
+    }
+
+    $occupied = [];
+    foreach ($names as $name) {
+        if ($name === '.' || $name === '..') {
+            continue;
+        }
+        $occupied[$name] = true;
     }
 
     foreach (array_keys($wanted) as $ext) {
@@ -446,36 +456,78 @@ function tools_rename_group(string $dir, string $find, string $replace, array $e
                 $changes[] = ['from' => $name, 'to' => $to, 'ok' => false, 'error' => 'Invalid name'];
                 continue;
             }
-            $fromPath = $dir . '/' . $name;
-            $toPath = $dir . '/' . $to;
-            if (file_exists($toPath) && strcasecmp($fromPath, $toPath) !== 0) {
+            if (isset($occupied[$to]) && $to !== $name) {
                 $skipped++;
                 $changes[] = ['from' => $name, 'to' => $to, 'ok' => false, 'error' => 'Already exists'];
                 continue;
             }
-            if (!@rename($fromPath, $toPath)) {
-                $errors++;
-                $changes[] = ['from' => $name, 'to' => $to, 'ok' => false, 'error' => 'Rename failed'];
-                continue;
-            }
-            $renamed++;
-            $inCatalog = false;
-            if ($catalog !== '' && $root !== '' && function_exists('catalog_store_rename_file')) {
-                $oldRel = tools_rel_under_root($root, $fromPath);
-                $newRel = tools_rel_under_root($root, $toPath);
-                if ($oldRel !== null && $oldRel !== '' && $newRel !== null && $newRel !== '') {
-                    $inCatalog = catalog_store_rename_file($catalog, $root, $oldRel, $newRel);
-                    if ($inCatalog) {
-                        $catalogN++;
-                    }
+            unset($occupied[$name]);
+            $occupied[$to] = true;
+            $planned++;
+            $changes[] = ['from' => $name, 'to' => $to, 'ok' => true];
+        }
+    }
+
+    return [
+        'planned' => $planned,
+        'skipped' => $skipped,
+        'errors' => $errors,
+        'changes' => $changes,
+    ];
+}
+
+/**
+ * @param list<string> $extensions
+ * @return array{renamed: int, skipped: int, errors: int, catalog: int, changes: list<array{from: string, to: string, ok: bool, error?: string, catalog?: bool}>}
+ */
+function tools_rename_group(string $dir, string $find, string $replace, array $extensions, string $catalog = '', string $root = ''): array
+{
+    if (!is_dir($dir) || !is_writable($dir)) {
+        return ['renamed' => 0, 'skipped' => 0, 'errors' => 0, 'catalog' => 0, 'changes' => []];
+    }
+
+    $plan = tools_rename_plan($dir, $find, $replace, $extensions);
+    $changes = $plan['changes'];
+    $renamed = 0;
+    $skipped = $plan['skipped'];
+    $errors = $plan['errors'];
+    $catalogN = 0;
+
+    foreach ($changes as $i => $row) {
+        if (empty($row['ok'])) {
+            continue;
+        }
+        $from = (string) $row['from'];
+        $to = (string) $row['to'];
+        $fromPath = $dir . '/' . $from;
+        $toPath = $dir . '/' . $to;
+        if (!is_file($fromPath) || (file_exists($toPath) && strcasecmp($fromPath, $toPath) !== 0)) {
+            $skipped++;
+            $changes[$i] = ['from' => $from, 'to' => $to, 'ok' => false, 'error' => 'Already exists'];
+            continue;
+        }
+        if (!@rename($fromPath, $toPath)) {
+            $errors++;
+            $changes[$i] = ['from' => $from, 'to' => $to, 'ok' => false, 'error' => 'Rename failed'];
+            continue;
+        }
+        $renamed++;
+        $inCatalog = false;
+        if ($catalog !== '' && $root !== '' && function_exists('catalog_store_rename_file')) {
+            $oldRel = tools_rel_under_root($root, $fromPath);
+            $newRel = tools_rel_under_root($root, $toPath);
+            if ($oldRel !== null && $oldRel !== '' && $newRel !== null && $newRel !== '') {
+                $inCatalog = catalog_store_rename_file($catalog, $root, $oldRel, $newRel);
+                if ($inCatalog) {
+                    $catalogN++;
                 }
             }
-            $row = ['from' => $name, 'to' => $to, 'ok' => true, 'catalog' => $inCatalog];
-            if (!$inCatalog && $catalog !== '') {
-                $row['error'] = 'File renamed; catalog record not found';
-            }
-            $changes[] = $row;
         }
+        $done = ['from' => $from, 'to' => $to, 'ok' => true, 'catalog' => $inCatalog];
+        if (!$inCatalog && $catalog !== '') {
+            $done['error'] = 'File renamed; catalog record not found';
+        }
+        $changes[$i] = $done;
     }
 
     return [

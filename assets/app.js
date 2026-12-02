@@ -5043,6 +5043,7 @@
         if (err) { err.hidden = true; err.textContent = ''; }
         if (ok) { ok.hidden = true; ok.textContent = ''; }
         if (log) { log.hidden = true; log.innerHTML = ''; }
+        toolsRenameStageReset();
         var fill = function (list, files) {
           toolsFillExts(list || []);
           var names = [];
@@ -5071,7 +5072,46 @@
     }
 
     var renameRun = document.querySelector('[data-rename-run]');
+    var renameStaged = false;
+
+    function toolsRenameStageReset() {
+      renameStaged = false;
+      if (renameRun) renameRun.textContent = 'Rename';
+    }
+
+    function toolsPaintRenameLog(log, changes) {
+      if (!log) return;
+      log.innerHTML = '';
+      var rows = changes || [];
+      var i;
+      var row;
+      var li;
+      for (i = 0; i < rows.length; i++) {
+        row = rows[i];
+        li = document.createElement('li');
+        if (!row.ok) li.className = 'is-error';
+        li.textContent = row.from + ' → ' + row.to + (row.ok ? '' : ' (' + (row.error || 'failed') + ')');
+        log.appendChild(li);
+      }
+      log.hidden = rows.length === 0;
+    }
+
+    function toolsRenameDropPreview() {
+      if (!renameStaged) return;
+      toolsRenameStageReset();
+      var log = document.querySelector('[data-rename-log]');
+      var ok = document.querySelector('[data-rename-ok]');
+      if (log) { log.hidden = true; log.innerHTML = ''; }
+      if (ok) { ok.hidden = true; ok.textContent = ''; }
+    }
+
     if (renameRun) {
+      var renameFindEl = document.querySelector('[data-rename-find]');
+      var renameReplaceEl = document.querySelector('[data-rename-replace]');
+      var renameExts = document.querySelector('[data-rename-exts]');
+      if (renameFindEl) renameFindEl.addEventListener('input', toolsRenameDropPreview);
+      if (renameReplaceEl) renameReplaceEl.addEventListener('input', toolsRenameDropPreview);
+      if (renameExts) renameExts.addEventListener('change', toolsRenameDropPreview);
       renameRun.addEventListener('click', function () {
         if (!renameUrl || !toolsSource || !menuTarget) return;
         var findEl = document.querySelector('[data-rename-find]');
@@ -5095,6 +5135,7 @@
           if (err) { err.hidden = false; err.textContent = 'Choose at least one file type.'; }
           return;
         }
+        var preview = !renameStaged;
         renameRun.disabled = true;
         fetch(renameUrl, {
           method: 'POST',
@@ -5105,7 +5146,8 @@
             dir: menuTarget.getAttribute('data-tools-folder') || '',
             find: find,
             replace: replaceEl ? replaceEl.value : '',
-            extensions: exts
+            extensions: exts,
+            preview: preview ? 1 : 0
           })
         }).then(function (r) { return r.json(); }).then(function (data) {
           renameRun.disabled = false;
@@ -5115,6 +5157,29 @@
             return;
           }
           if (err) { err.hidden = true; err.textContent = ''; }
+          toolsPaintRenameLog(log, data.changes || []);
+          if (data.preview) {
+            var planned = data.planned || 0;
+            if (!data.changes || !data.changes.length) {
+              if (err) { err.hidden = false; err.textContent = 'No filenames contain that text.'; }
+              if (ok) ok.hidden = true;
+              toolsRenameStageReset();
+              return;
+            }
+            if (ok) {
+              ok.hidden = false;
+              ok.textContent = planned
+                ? ('Preview of ' + planned + ' rename' + (planned === 1 ? '' : 's') + '. Press Apply to rename.')
+                : 'Nothing will be renamed.';
+            }
+            if (planned) {
+              renameStaged = true;
+              renameRun.textContent = 'Apply';
+            } else {
+              toolsRenameStageReset();
+            }
+            return;
+          }
           if (ok) {
             ok.hidden = false;
             ok.textContent = 'Renamed ' + (data.renamed || 0)
@@ -5122,16 +5187,7 @@
               + (data.skipped ? ', skipped ' + data.skipped : '')
               + (data.errors ? ', errors ' + data.errors : '') + '.';
           }
-          if (log) {
-            log.innerHTML = '';
-            (data.changes || []).forEach(function (row) {
-              var li = document.createElement('li');
-              if (!row.ok) li.className = 'is-error';
-              li.textContent = row.from + ' → ' + row.to + (row.ok ? '' : ' (' + (row.error || 'failed') + ')');
-              log.appendChild(li);
-            });
-            log.hidden = !(data.changes && data.changes.length);
-          }
+          toolsRenameStageReset();
           var kids = toolsKids(menuTarget);
           if (kids) toolsLoad(menuTarget.getAttribute('data-tools-folder') || '', kids);
         }).catch(function () {
