@@ -5781,6 +5781,8 @@
     var pressY = 0;
     var suppressClick = false;
     var shareBusy = false;
+    var shareFinderFormat = false;
+    var shareOpenedByPress = false;
     var toastTimer = 0;
     var clearingSelection = false;
 
@@ -5821,6 +5823,8 @@
       menu.hidden = true;
       pathEl.classList.remove('is-menu-target');
       pathEl.removeAttribute('aria-expanded');
+      shareFinderFormat = false;
+      shareOpenedByPress = false;
       if (restore && pathEl.focus) pathEl.focus();
     }
 
@@ -5844,6 +5848,21 @@
       if (!timer) return;
       window.clearTimeout(timer);
       timer = 0;
+    }
+
+    function shareFinderPath(smbPath) {
+      var match = String(smbPath || '').match(/^(smb:\/\/[^/]+)(\/.*)?$/i);
+      if (!match) return smbPath;
+      var parts = (match[2] || '').split('/');
+      var encoded = [];
+      var i;
+      for (i = 0; i < parts.length; i++) {
+        if (!parts[i]) continue;
+        encoded.push(encodeURIComponent(parts[i]));
+      }
+      if (encoded.length > 1) encoded.pop();
+      if (!encoded.length) return match[1] + '/';
+      return match[1] + '/' + encoded.join('/') + '/';
     }
 
     function shareWriteClipboard(text, done) {
@@ -5905,7 +5924,7 @@
       });
     }
 
-    function shareRun() {
+    function shareRun(finderFormat) {
       if (shareBusy || !window.fetch || !window.FormData) {
         if (!shareBusy) shareShow('Could not copy the file-share path.', true);
         return;
@@ -5919,7 +5938,8 @@
       var shareValue = pathEl.getAttribute('data-share-value') || '';
       shareBusy = true;
       if (shareValue.toLowerCase().indexOf('smb://') === 0) {
-        shareWriteClipboard(shareValue, shareFinish);
+        var copiedPath = finderFormat ? shareFinderPath(shareValue) : shareValue;
+        shareWriteClipboard(copiedPath, shareFinish);
         return;
       }
       sharePost('', function (data) {
@@ -5944,6 +5964,8 @@
         timer = 0;
         if (moved) return;
         clearShareSelection();
+        shareOpenedByPress = true;
+        shareFinderFormat = false;
         openMenu(pressX, pressY);
       }, 500);
     });
@@ -5966,6 +5988,7 @@
       event.preventDefault();
       clearTimer();
       clearShareSelection();
+      if (!shareOpenedByPress && event.pointerType !== 'touch') shareFinderFormat = true;
       openMenu(event.clientX, event.clientY);
     });
 
@@ -5973,14 +5996,16 @@
       var menuKey = event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
       if (!menuKey) return;
       event.preventDefault();
+      shareFinderFormat = true;
       var rect = pathEl.getBoundingClientRect();
       openMenu(rect.left, rect.bottom);
     });
 
     command.addEventListener('click', function (event) {
       event.preventDefault();
+      var finderFormat = shareFinderFormat;
       closeMenu(false);
-      shareRun();
+      shareRun(finderFormat);
     });
 
     document.addEventListener('click', function (event) {
