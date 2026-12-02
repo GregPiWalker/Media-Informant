@@ -83,14 +83,17 @@ if (empty($result['ok'])) {
     $refuse((string) ($result['error'] ?? 'Could not trash that file.'), $relNorm);
 }
 if (function_exists('app_log')) {
-    $message = 'Trashed “' . $relNorm . '” into #recycle.';
+    $sourcePath = (string) ($source['path'] ?? '');
+    $from = $sourcePath !== '' ? ' from “' . $sourcePath . '”' : '';
+    $message = 'Trashed “' . $relNorm . '”' . $from . ' into #recycle.';
     $level = 'info';
     if ($catalog === null) {
-        $message = 'Trashed “' . $relNorm . '” into #recycle, but the catalog record could not be removed.';
+        $message = 'Trashed “' . $relNorm . '”' . $from . ' into #recycle, but the catalog record could not be removed.';
         $level = 'warn';
     }
     app_log('tools', $message, [
         'src' => $src,
+        'source' => $sourcePath,
         'path' => $relNorm,
         'catalog' => $catalog === true,
     ], $level);

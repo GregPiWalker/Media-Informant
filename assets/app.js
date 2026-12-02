@@ -199,15 +199,32 @@
   var genreNew = document.querySelector('[data-genre-new]');
   var genrePopup = null;
   var genreActive = 0;
+  var genrePlaceTimer = 0;
+  var genrePlaceStamp = '';
+  var genrePlaceStarted = 0;
+  var genreStampSince = 0;
+  var genreFocusAt = 0;
 
   function hideGenreSuggest() {
+    if (genrePlaceTimer) {
+      clearTimeout(genrePlaceTimer);
+      genrePlaceTimer = 0;
+    }
     if (!genrePopup) return;
     genrePopup.hidden = true;
+    genrePopup.style.visibility = '';
     genrePopup.innerHTML = '';
     if (genreNew) {
       genreNew.setAttribute('aria-expanded', 'false');
       genreNew.removeAttribute('aria-activedescendant');
     }
+  }
+
+  function genreIos() {
+    var ua = navigator.userAgent || '';
+    var platform = navigator.platform || '';
+    var points = navigator.maxTouchPoints || 0;
+    return /iPad|iPhone|iPod/.test(ua) || (platform === 'MacIntel' && points > 1);
   }
 
   function genreCaretBox(input) {
@@ -250,6 +267,63 @@
     if (y + height > window.innerHeight - 8) y = Math.max(8, box.y - height - 6);
     genrePopup.style.left = x + 'px';
     genrePopup.style.top = y + 'px';
+  }
+
+  function genreViewportStamp() {
+    var vv = window.visualViewport;
+    var top = 0;
+    var height = 0;
+    var offset = 0;
+    var viewHeight = 0;
+    if (genreNew) {
+      var rect = genreNew.getBoundingClientRect();
+      top = Math.round(rect.top);
+      height = Math.round(rect.height);
+    }
+    if (vv) {
+      offset = Math.round(vv.offsetTop || 0);
+      viewHeight = Math.round(vv.height || 0);
+    }
+    return offset + '|' + viewHeight + '|' + top + '|' + height;
+  }
+
+  // iOS slides the field after the keyboard opens. The first measurement is taken
+  // during that slide, so the list stays hidden until the field stops moving.
+  function settleGenreSuggest() {
+    if (!genrePopup || genrePopup.hidden) return;
+    var stamp = genreViewportStamp();
+    var now = Date.now();
+    if (stamp !== genrePlaceStamp) {
+      genrePlaceStamp = stamp;
+      genreStampSince = now;
+    }
+    placeGenreSuggest();
+    var elapsed = now - genrePlaceStarted;
+    var stableFor = now - genreStampSince;
+    if (elapsed > 480 || stableFor > 140) {
+      genrePopup.style.visibility = '';
+      genrePlaceTimer = 0;
+      return;
+    }
+    genrePlaceTimer = setTimeout(settleGenreSuggest, 40);
+  }
+
+  function openGenreSuggestPlace() {
+    if (genrePlaceTimer) {
+      clearTimeout(genrePlaceTimer);
+      genrePlaceTimer = 0;
+    }
+    var keyboardOpening = genreIos() && genreFocusAt && (Date.now() - genreFocusAt) < 700;
+    if (!keyboardOpening) {
+      genrePopup.style.visibility = '';
+      placeGenreSuggest();
+      return;
+    }
+    genrePopup.style.visibility = 'hidden';
+    genrePlaceStamp = '';
+    genreStampSince = Date.now();
+    genrePlaceStarted = genreStampSince;
+    settleGenreSuggest();
   }
 
   function setGenreActive(index) {
@@ -326,7 +400,7 @@
     genreNew.setAttribute('aria-expanded', 'true');
     genreActive = 0;
     setGenreActive(0);
-    placeGenreSuggest();
+    openGenreSuggestPlace();
   }
 
   function acceptGenreSuggest(name) {
@@ -347,6 +421,9 @@
     genreNew.setAttribute('aria-autocomplete', 'list');
     genreNew.setAttribute('aria-controls', 'genre-suggest');
     genreNew.setAttribute('aria-expanded', 'false');
+    genreNew.addEventListener('focus', function () {
+      genreFocusAt = Date.now();
+    });
     genreNew.addEventListener('input', refreshGenreSuggest);
     genreNew.addEventListener('click', function () {
       if (genrePopup && !genrePopup.hidden) placeGenreSuggest();
@@ -384,6 +461,10 @@
     });
     window.addEventListener('resize', placeGenreSuggest);
     window.addEventListener('scroll', placeGenreSuggest, true);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', placeGenreSuggest);
+      window.visualViewport.addEventListener('scroll', placeGenreSuggest);
+    }
     document.addEventListener('mousedown', function (event) {
       if (!genrePopup || genrePopup.hidden) return;
       if (genrePopup.contains(event.target) || genreNew.contains(event.target)) return;
@@ -2373,7 +2454,13 @@
         var headW = textBox(plainText(ths[i]), ths[i]);
         if (ths[i].querySelector('.sort-btn')) headW += 14;
         var bodyW = textBox(longest[col] || '', samples[col] || null);
-        widths.push(headW > bodyW ? headW : bodyW);
+        var colW = headW > bodyW ? headW : bodyW;
+        if (col === 'year') {
+          var rootPx = parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+          var yearCap = Math.round(4.75 * rootPx);
+          if (yearCap > 0 && colW > yearCap) colW = yearCap;
+        }
+        widths.push(colW);
       }
 
       var locked = posterAt >= 0 ? widths[posterAt] : 0;
@@ -2408,18 +2495,19 @@
         }
       }
       if (total < 1 || last < 0) return true;
+      var slackAt = titleAt >= 0 ? titleAt : last;
       var used = 0;
       for (i = 0; i < ths.length; i += 1) {
         if (widths[i] <= 0) {
-          ths[i].style.width = '';
+          ths[i].style.width = '0';
           continue;
         }
-        if (i === last) continue;
+        if (i === slackAt) continue;
         var pct = Math.floor(widths[i] / total * 1000) / 10;
         used += pct;
         ths[i].style.width = pct + '%';
       }
-      ths[last].style.width = (Math.round((100 - used) * 10) / 10) + '%';
+      ths[slackAt].style.width = (Math.round((100 - used) * 10) / 10) + '%';
       listLayoutWidth = window.innerWidth || listLayoutWidth;
       return true;
     }
@@ -4190,11 +4278,41 @@
       return parent ? parent + '/' + name : name;
     }
 
-    function toolsSetStatus(text) {
-      if (toolsStatus) toolsStatus.textContent = text || '';
+    function toolsSetStatus(text, tone) {
+      if (!toolsStatus) return;
+      toolsStatus.textContent = text || '';
+      var failed = tone === 'error';
+      toolsStatus.classList.toggle('is-error', failed);
+      if (failed && toolsStatus.scrollIntoView) {
+        toolsStatus.scrollIntoView({ block: 'center' });
+      }
+    }
+
+    function toolsRowOf(target) {
+      if (!target || !target.children) return null;
+      for (var i = 0; i < target.children.length; i++) {
+        if (target.children[i].classList && target.children[i].classList.contains('tools-row')) {
+          return target.children[i];
+        }
+      }
+      return null;
+    }
+
+    function toolsMarkTarget(target) {
+      if (!toolsTree) return;
+      var rows = toolsTree.querySelectorAll('.tools-row.is-menu-target');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].classList.remove('is-menu-target');
+        rows[i].removeAttribute('aria-current');
+      }
+      var row = toolsRowOf(target);
+      if (!row) return;
+      row.classList.add('is-menu-target');
+      row.setAttribute('aria-current', 'true');
     }
 
     function toolsCloseMenu() {
+      toolsMarkTarget(null);
       if (!toolsMenu || toolsMenu.hidden) return;
       toolsMenu.hidden = true;
     }
@@ -4227,6 +4345,7 @@
       if (!toolsMenu || !folder) return;
       if (!toolsApplyMenu(folder)) return;
       menuTarget = folder;
+      toolsMarkTarget(folder);
       toolsMenu.hidden = false;
       var pad = 8;
       var w = toolsMenu.offsetWidth;
@@ -4397,10 +4516,33 @@
         return null;
       }
 
+      var clearingToolsSelection = false;
+
+      function clearToolsSelection() {
+        if (clearingToolsSelection || !window.getSelection) return;
+        var sel = window.getSelection();
+        if (!sel || !sel.anchorNode) return;
+        var node = sel.anchorNode;
+        var el = node.nodeType === 1 ? node : node.parentNode;
+        if (!el || !toolsTree.contains(el)) return;
+        clearingToolsSelection = true;
+        try {
+          if (sel.removeAllRanges) sel.removeAllRanges();
+          else if (sel.empty) sel.empty();
+        } finally {
+          clearingToolsSelection = false;
+        }
+      }
+
+      toolsTree.addEventListener('selectstart', function (event) {
+        event.preventDefault();
+      });
+      document.addEventListener('selectionchange', clearToolsSelection);
       toolsTree.addEventListener('contextmenu', function (event) {
         var target = toolsTargetFromEvent(event);
         if (!target) return;
         event.preventDefault();
+        clearToolsSelection();
         toolsOpenMenu(event.clientX, event.clientY, target);
       });
       toolsTree.addEventListener('touchstart', function (event) {
@@ -4408,20 +4550,25 @@
         if (!folder || !event.touches || !event.touches[0]) return;
         var touch = event.touches[0];
         menuFromPress = false;
+        clearToolsSelection();
         menuTimer = window.setTimeout(function () {
           menuFromPress = true;
+          clearToolsSelection();
           toolsOpenMenu(touch.clientX, touch.clientY, folder);
         }, 520);
       }, { passive: true });
       toolsTree.addEventListener('touchend', function (event) {
         window.clearTimeout(menuTimer);
+        clearToolsSelection();
         if (menuFromPress) event.preventDefault();
       });
       toolsTree.addEventListener('touchmove', function () {
         window.clearTimeout(menuTimer);
+        clearToolsSelection();
       }, { passive: true });
       toolsTree.addEventListener('touchcancel', function () {
         window.clearTimeout(menuTimer);
+        clearToolsSelection();
       });
     }
 
@@ -4622,7 +4769,10 @@
           })
         }).then(function (r) { return r.json(); }).then(function (data) {
           if (!data || !data.ok) {
-            toolsSetStatus((data && data.error) || 'Trash did not run.');
+            var reason = data && data.error ? String(data.error) : '';
+            var line = 'Trash “' + name + '” did not run.';
+            if (reason) line += ' ' + reason;
+            toolsSetStatus(line, 'error');
             return;
           }
           toolsSetStatus('Trashed “' + name + '”.');
@@ -4630,7 +4780,7 @@
             toolsLoad(parentDir, parentList);
           }
         }).catch(function () {
-          toolsSetStatus('Trash did not run.');
+          toolsSetStatus('Trash “' + name + '” did not run.', 'error');
         });
       });
     }

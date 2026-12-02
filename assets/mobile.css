@@ -44,10 +44,13 @@ html[data-theme="dark"] {
 
 html {
   height: 100%;
+  width: 100%;
   max-width: 100%;
+  position: relative;
   background: var(--window-bg);
   overflow-x: clip;
   overscroll-behavior-x: none;
+  touch-action: pan-y pinch-zoom;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
@@ -65,8 +68,10 @@ body {
   padding-right: env(safe-area-inset-right, 0px);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  touch-action: manipulation;
+  touch-action: pan-y pinch-zoom;
+  width: 100%;
   max-width: 100%;
+  position: relative;
   overflow-x: hidden;
   overflow-x: clip;
   overscroll-behavior-x: none;
@@ -103,9 +108,12 @@ h1, h2, p {
   position: sticky;
   top: 0;
   z-index: 20;
+  max-width: 100%;
+  min-width: 0;
   padding: calc(0.5rem + env(safe-area-inset-top, 0px)) 1rem 0.75rem;
   background: var(--header-bg);
   border-bottom: 1px solid var(--border);
+  touch-action: pan-y pinch-zoom;
 }
 
 .header-row {
@@ -113,7 +121,11 @@ h1, h2, p {
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
+  touch-action: pan-y pinch-zoom;
 }
 
 .brand {
@@ -1137,6 +1149,7 @@ button.col-option,
 .catalog:not([data-cols~="artist"]) [data-col="artist"],
 .catalog:not([data-cols~="album"]) [data-col="album"] {
   display: none;
+  width: 0;
 }
 
 .catalog[data-cols~="personal"] .personal-inline {
@@ -1176,6 +1189,7 @@ button.col-option,
   gap: 0.75rem;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y pinch-zoom;
   max-width: 100%;
   min-width: 0;
   padding-bottom: 0.35rem;
@@ -1336,6 +1350,13 @@ button.col-option,
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+}
+
+.catalog-table th[data-col="year"],
+.catalog-table td[data-col="year"] {
+  width: 4.75rem;
+  padding-left: 0.4rem;
+  padding-right: 0.4rem;
 }
 
 .catalog-table th[data-col="poster"],
@@ -1533,6 +1554,7 @@ button.col-option,
   min-width: 0;
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  touch-action: pan-x pan-y pinch-zoom;
   padding: 0 1rem 0.9rem;
   scroll-snap-type: x mandatory;
   -webkit-overflow-scrolling: touch;
@@ -3726,6 +3748,16 @@ html[data-theme="dark"] .overlay-backdrop {
   margin: 0.2rem 0 0.55rem;
 }
 
+.tools-page .hint.is-error {
+  margin: 0.35rem 0 0.75rem;
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--error);
+  border-radius: 9px;
+  background: var(--card-bg);
+  color: var(--error);
+  font-weight: 650;
+}
+
 .tools-tree-wrap {
   background: var(--card-bg);
   border: 1px solid var(--border);
@@ -3775,6 +3807,21 @@ html[data-theme="dark"] .overlay-backdrop {
 
 .tools-tree [data-tools-file] > .tools-row {
   cursor: context-menu;
+}
+
+.tools-tree,
+.tools-tree .tools-row,
+.tools-tree .tools-name {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tools-row.is-menu-target {
+  background: color-mix(in srgb, var(--accent) 22%, var(--card-bg));
+  color: var(--window-fg);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .tools-row .expand-caret {

@@ -35,7 +35,7 @@ foreach ($sources as $source) {
       <?php endforeach; ?>
     </select>
   </label>
-  <p class="hint" data-tools-status><?= $first ? 'Right-click a file for Trash, a folder of files for Rename Group, or a folder of folders for Smart Rename.' : 'All configured sources are absent.' ?></p>
+  <p class="hint" data-tools-status role="status" aria-live="polite"><?= $first ? 'Right-click a file for Trash, a folder of files for Rename Group, or a folder of folders for Smart Rename.' : 'All configured sources are absent.' ?></p>
   <div class="tools-tree-wrap">
     <ul class="tools-tree" data-tools-tree></ul>
   </div>
