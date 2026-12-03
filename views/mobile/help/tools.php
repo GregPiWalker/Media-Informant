@@ -32,7 +32,7 @@
   <li>When nothing in the checked types contains the find text, the dialog says so.</li>
   <li>When the list has at least one rename, the button changes to <strong>Apply</strong>.</li>
 </ul>
-<p><strong>Apply</strong> renames those files and stores the new names in the catalog. The list updates to the result: how many were renamed, how many catalog rows changed, and any that were skipped or failed. The folder listing reloads behind the dialog, and the button reads Rename again.</p>
+<p><strong>Apply</strong> renames those files and stores the new names in the catalog. The list updates to the result: how many were renamed, how many catalog rows changed, and any that were skipped or failed. The folder listing reloads behind the dialog. When that finishes without an error, the button goes away and the list grows into the space it left, so the result stays on screen. An error leaves Apply in place.</p>
 <p>Editing the find text, the replacement, or a file type clears the list and returns the button to Rename. The next preview uses the fields as they are now.</p>
 
 <h2 id="tools-smart">Smart Rename</h2>

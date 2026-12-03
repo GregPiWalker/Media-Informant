@@ -5073,10 +5073,42 @@
 
     var renameRun = document.querySelector('[data-rename-run]');
     var renameStaged = false;
+    var renameFinished = false;
 
     function toolsRenameStageReset() {
       renameStaged = false;
-      if (renameRun) renameRun.textContent = 'Rename';
+      renameFinished = false;
+      if (renameRun) {
+        renameRun.hidden = false;
+        renameRun.disabled = false;
+        renameRun.textContent = 'Rename';
+      }
+      var log = document.querySelector('[data-rename-log]');
+      if (log) {
+        log.style.minHeight = '';
+        log.style.maxHeight = '';
+      }
+    }
+
+    function toolsRenameFinish() {
+      var log = document.querySelector('[data-rename-log]');
+      var extra = 0;
+      var buttonStyle;
+      var grown;
+      if (renameRun && !renameRun.hidden) {
+        buttonStyle = window.getComputedStyle(renameRun);
+        extra = renameRun.offsetHeight;
+        extra += parseFloat(buttonStyle.marginTop) || 0;
+        extra += parseFloat(buttonStyle.marginBottom) || 0;
+      }
+      renameStaged = false;
+      renameFinished = true;
+      if (renameRun) renameRun.hidden = true;
+      if (log && !log.hidden && extra > 0) {
+        grown = log.offsetHeight + extra;
+        log.style.maxHeight = grown + 'px';
+        log.style.minHeight = grown + 'px';
+      }
     }
 
     function toolsPaintRenameLog(log, changes) {
@@ -5097,7 +5129,7 @@
     }
 
     function toolsRenameDropPreview() {
-      if (!renameStaged) return;
+      if (!renameStaged && !renameFinished) return;
       toolsRenameStageReset();
       var log = document.querySelector('[data-rename-log]');
       var ok = document.querySelector('[data-rename-ok]');
@@ -5187,7 +5219,12 @@
               + (data.skipped ? ', skipped ' + data.skipped : '')
               + (data.errors ? ', errors ' + data.errors : '') + '.';
           }
-          toolsRenameStageReset();
+          if (data.errors) {
+            renameStaged = true;
+            renameRun.textContent = 'Apply';
+          } else {
+            toolsRenameFinish();
+          }
           var kids = toolsKids(menuTarget);
           if (kids) toolsLoad(menuTarget.getAttribute('data-tools-folder') || '', kids);
         }).catch(function () {

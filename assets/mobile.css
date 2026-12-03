@@ -4068,7 +4068,7 @@ html[data-theme="dark"] .overlay-backdrop {
 
 .tools-rename-log {
   margin: 0.55rem 0 0;
-  padding: 0.4rem 0.75rem;
+  padding: 0.4rem 0.75rem 0.45rem 2.35rem;
   max-height: 8rem;
   overflow: auto;
   border: 1px solid var(--border);
@@ -4076,6 +4076,7 @@ html[data-theme="dark"] .overlay-backdrop {
   background: var(--window-bg);
   font-size: 0.82rem;
   line-height: 1.4;
+  list-style-position: outside;
 }
 
 .tools-rename-log[hidden] {
