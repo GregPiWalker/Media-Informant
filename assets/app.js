@@ -2705,10 +2705,13 @@
       if (!ths.length || !wrap) return false;
       var i;
       for (i = 0; i < ths.length; i += 1) ths[i].style.width = '';
-      table.style.tableLayout = 'fixed';
+      // Measure while columns size to their content. A fixed layout keeps a
+      // column that was hidden at width 0, so showing it again still reads 0.
+      table.style.tableLayout = 'auto';
       table.style.width = '100%';
       table.style.maxWidth = '100%';
       table.style.minWidth = '0';
+      void table.offsetWidth;
       var limit = wrap.clientWidth ? Math.floor(wrap.clientWidth) : 0;
       if (limit < 1) return false;
 
@@ -2819,6 +2822,7 @@
         }
       }
       if (total < 1 || last < 0) return true;
+      table.style.tableLayout = 'fixed';
       var slackAt = titleAt >= 0 ? titleAt : last;
       var used = 0;
       for (i = 0; i < ths.length; i += 1) {
