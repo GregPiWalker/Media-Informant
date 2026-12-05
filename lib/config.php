@@ -542,7 +542,7 @@ function render_end(): void
     <ol class="log-console-list" data-log-list></ol>
   </div>
 </div>
-<script src="<?= h(app_href('assets/app.js')) ?>?v=112" defer></script>
+<script src="<?= h(app_href('assets/app.js')) ?>?v=113" defer></script>
 </body>
 </html>
 <?php

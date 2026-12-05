@@ -2227,6 +2227,7 @@
       });
     }
 
+    var catalogToolbarSync = function () {};
     var catalogToolbar = catalog.querySelector('.catalog-toolbar');
     var catalogHeader = document.querySelector('.site-header');
     if (catalogToolbar && catalogHeader) {
@@ -2267,11 +2268,33 @@
 
       // Header and toolbar sizes are read here, not while scrolling. A layout
       // read on each scroll event makes the page hitch.
+      // Picture-format chips appear when Discs is checked, after the first
+      // measure. The hide distance has to follow that height or the new row
+      // stays on screen after the rest of the bar has slid away.
+      function barNoteHeight(next) {
+        if (next < 1) return;
+        if (Math.abs(next - barFull) < 1) return;
+        var prev = barFull;
+        var wasHidden = prev > 0 && barHide >= prev - 0.5;
+        barFull = next;
+        if (wasHidden) {
+          barHide = barFull;
+          barHideAtTurn = barHide;
+        } else if (barHide > barFull) {
+          barHide = barFull;
+          if (barHideAtTurn > barFull) barHideAtTurn = barFull;
+        } else {
+          return;
+        }
+        var yNow = window.scrollY || window.pageYOffset || 0;
+        if (yNow < 0) yNow = 0;
+        barPaint(yNow);
+      }
+
       function barMeasure() {
         var bottom = catalogHeader.getBoundingClientRect().bottom;
         if (bottom > 0) barHeaderPx = bottom;
-        var full = catalogToolbar.offsetHeight;
-        if (full > 0) barFull = full;
+        barNoteHeight(catalogToolbar.offsetHeight);
       }
 
       function barPaint(y) {
@@ -2384,9 +2407,20 @@
         });
       }
 
+      catalogToolbarSync = function () {
+        if (barWriting) return;
+        barNoteHeight(catalogToolbar.offsetHeight);
+      };
       barReadHome();
       barMeasure();
       barPaint(barLastY);
+      if (typeof ResizeObserver === 'function') {
+        var barObserver = new ResizeObserver(function () {
+          if (barWriting || document.hidden) return;
+          catalogToolbarSync();
+        });
+        barObserver.observe(catalogToolbar);
+      }
       window.addEventListener('scroll', function () {
         if (barWriting) {
           barPending = true;
@@ -2511,6 +2545,7 @@
           kinds = [box.getAttribute('data-kind-filter')];
         }
         catalog.setAttribute('data-kinds', kinds.join(' '));
+        catalogToolbarSync();
         catalogSave();
         applySearch();
       });
@@ -3259,6 +3294,7 @@
     syncWatchMode();
     syncGenreSort();
     syncGenreLinks();
+    catalogToolbarSync();
     if ((catalog.getAttribute('data-poster-sort') || 'title') !== initialPosterSort
         || (catalog.getAttribute('data-poster-dir') || 'asc') !== initialPosterDir) {
       applyPosterSort();
