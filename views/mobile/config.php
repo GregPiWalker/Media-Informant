@@ -407,9 +407,9 @@ if ($configTab !== 'video' && $configTab !== 'music' && $configTab !== 'general'
       <p class="hint">Optional fallback for a source that has no SMB path. The matching NAS folder is removed and this prefix is put in front. A source SMB path on the Video or Music tab is used instead. Leave this empty and a source with no SMB path sends smb:// plus this site’s host and the full NAS path. The log records the path Kodi was asked to open.</p>
       <label class="grok-toggle">
         <input type="checkbox" name="kodi_macrodroid" value="1"<?= !empty($settings['kodi_macrodroid']) ? ' checked' : '' ?>>
-        <span>Signal a Kodi Launcher if Kodi does not answer</span>
+        <span>Signal a Kodi Launcher to bring Kodi forward</span>
       </label>
-      <p class="hint">Off by default. When on, Play sends Player.Open immediately. If that request fails or times out, Play signals the launcher, waits, and sends Player.Open again. You see a failure only when both attempts fail. A failed signal is written to the log, and the second attempt still runs. Leave this off and Play talks only to Kodi.</p>
+      <p class="hint">Off by default. When on, Play sends Player.Open immediately, then signals the launcher whether or not playback started. If playback started, Play is finished. If it did not, Play waits and sends Player.Open again. You see a failure only when playback never starts. A failed signal is written to the log. When the first request failed, the second attempt still runs. Leave this off and Play talks only to Kodi.</p>
       <label class="field">
         <span class="field-label">Launcher listening port</span>
         <input type="text" name="kodi_macrodroid_port" class="folder-input" value="<?= h((string) ($settings['kodi_macrodroid_port'] ?? '9091')) ?>" inputmode="numeric" placeholder="9091" spellcheck="false" autocapitalize="off" autocomplete="off">
@@ -422,7 +422,7 @@ if ($configTab !== 'video' && $configTab !== 'music' && $configTab !== 'general'
         <span class="field-label">Launcher wait (seconds)</span>
         <input type="text" name="kodi_macrodroid_delay" class="folder-input" value="<?= h((string) ($settings['kodi_macrodroid_delay'] ?? '5')) ?>" inputmode="numeric" placeholder="5" spellcheck="false" autocapitalize="off" autocomplete="off">
       </label>
-      <p class="hint">The request is http://{selected host}:{port}{path}, for example http://192.168.1.20:9091/Kodi. Match the listening port and launcher path to the launcher on that player. The wait runs only after that signal, when the first Player.Open did not start playback. It gives the device time to bring Kodi forward. Use 0 to skip the wait. These fields are ignored while the switch is off.</p>
+      <p class="hint">The request is http://{selected host}:{port}{path}, for example http://192.168.1.20:9091/Kodi. Match the listening port and launcher path to the launcher on that player. The launcher should bring the current Kodi window forward. The wait runs only after that signal, and only when the first Player.Open did not start playback. It gives the device time to bring Kodi forward before the second attempt. A play that already started does not wait. Use 0 to skip the wait. These fields are ignored while the switch is off.</p>
     </section>
     </div>
 

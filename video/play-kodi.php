@@ -66,19 +66,25 @@ if ($launcher && function_exists('set_time_limit')) {
 }
 
 $result = kodi_player_open($host, $path);
-if (empty($result['ok']) && $launcher) {
-    if (function_exists('app_log')) {
-        app_log('kodi', 'Player.Open did not start playback on ' . $playerName . '. Signaling the launcher, then trying again.', [], 'warn');
+if ($launcher) {
+    if (empty($result['ok'])) {
+        if (function_exists('app_log')) {
+            app_log('kodi', 'Player.Open did not start playback on ' . $playerName . '. Signaling the launcher, then trying again.', [], 'warn');
+        }
+    } elseif (function_exists('app_log')) {
+        app_log('kodi', 'Player.Open started playback on ' . $playerName . '. Signaling the launcher so Kodi comes forward.');
     }
     kodi_macrodroid_signal($host);
-    $delay = kodi_macrodroid_delay();
-    if ($delay > 0) {
-        if (function_exists('app_log')) {
-            app_log('kodi', 'Waiting ' . $delay . 's after the launcher signal before Player.Open on ' . $playerName . '.');
+    if (empty($result['ok'])) {
+        $delay = kodi_macrodroid_delay();
+        if ($delay > 0) {
+            if (function_exists('app_log')) {
+                app_log('kodi', 'Waiting ' . $delay . 's after the launcher signal before Player.Open on ' . $playerName . '.');
+            }
+            sleep($delay);
         }
-        sleep($delay);
+        $result = kodi_player_open($host, $path);
     }
-    $result = kodi_player_open($host, $path);
 }
 if (empty($result['ok'])) {
     kodi_play_json(['ok' => false, 'error' => (string) ($result['error'] ?? 'Kodi did not start playback.')]);
